@@ -13,6 +13,7 @@
         name: ssh
         state: restarted
     - name: Restart docker
+      when: not ansible_check_mode
       ansible.builtin.service:
         name: docker
         state: restarted
@@ -65,9 +66,15 @@
         direction: incoming
 
     # ---- Tailscale (installed here; joining is done by hand) ---------------
+    - name: Is the Tailscale signing key here
+      ansible.builtin.stat:
+        path: /usr/share/keyrings/tailscale-archive-keyring.gpg
+      register: tailscale_key
+
     - name: Tailscale signing key
+      when: not tailscale_key.stat.exists
       ansible.builtin.get_url:
-        url: "https://pkgs.tailscale.com/stable/ubuntu/{{ ansible_distribution_release }}.noarmor.gpg"
+        url: "https://pkgs.tailscale.com/stable/ubuntu/{{ ansible_facts['distribution_release'] }}.noarmor.gpg"
         dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
         mode: "0644"
         force: false
@@ -77,8 +84,8 @@
         dest: /etc/apt/sources.list.d/tailscale.list
         mode: "0644"
         content: |
-          # Tailscale packages for ubuntu {{ ansible_distribution_release }}
-          deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/ubuntu {{ ansible_distribution_release }} main
+          # Tailscale packages for ubuntu {{ ansible_facts['distribution_release'] }}
+          deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/ubuntu {{ ansible_facts['distribution_release'] }} main
 
     - name: Tailscale installed
       ansible.builtin.apt:
