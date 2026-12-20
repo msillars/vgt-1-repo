@@ -1,0 +1,157 @@
+# The server's own settings. Run with ../apply.sh, never by hand.
+- name: The home server
+  hosts: localhost
+  connection: local
+  become: true
+  vars:
+    areas: [personal, work, sandbox]
+    login_user: matthew
+
+  handlers:
+    - name: Restart ssh
+      ansible.builtin.service:
+        name: ssh
+        state: restarted
+    - name: Restart docker
+      ansible.builtin.service:
+        name: docker
+        state: restarted
+
+  tasks:
+    # ---- time and updates -------------------------------------------------
+    - name: Melbourne time
+      community.general.timezone:
+        name: Australia/Melbourne
+
+    - name: Base packages
+      ansible.builtin.apt:
+        name: [git, ufw, unattended-upgrades]
+        state: present
+
+    - name: Security updates install themselves
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/20auto-upgrades
+        mode: "0644"
+        content: |
+          APT::Periodic::Update-Package-Lists "1";
+          APT::Periodic::Unattended-Upgrade "1";
+
+    # ---- logging in -------------------------------------------------------
+    - name: Key login only, no passwords over the network
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/00-keys-only.conf
+        mode: "0644"
+        content: |
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+      notify: Restart ssh
+
+    # ---- firewall ---------------------------------------------------------
+    - name: Firewall lets remote login in
+      community.general.ufw:
+        rule: allow
+        name: OpenSSH
+
+    - name: Firewall lets in anything arriving over Tailscale
+      community.general.ufw:
+        rule: allow
+        direction: in
+        interface: tailscale0
+
+    - name: Firewall on, everything else coming in refused
+      community.general.ufw:
+        state: enabled
+        default: deny
+        direction: incoming
+
+    # ---- Tailscale (installed here; joining is done by hand) ---------------
+    - name: Tailscale signing key
+      ansible.builtin.get_url:
+        url: "https://pkgs.tailscale.com/stable/ubuntu/{{ ansible_distribution_release }}.noarmor.gpg"
+        dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
+        mode: "0644"
+        force: false
+
+    - name: Tailscale package source
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/tailscale.list
+        mode: "0644"
+        content: |
+          # Tailscale packages for ubuntu {{ ansible_distribution_release }}
+          deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/ubuntu {{ ansible_distribution_release }} main
+
+    - name: Tailscale installed
+      ansible.builtin.apt:
+        name: tailscale
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Tailscale running
+      ansible.builtin.service:
+        name: tailscaled
+        state: started
+        enabled: true
+
+    # ---- Docker -----------------------------------------------------------
+    - name: Docker and Compose
+      ansible.builtin.apt:
+        name: [docker.io, docker-compose-v2]
+        state: present
+
+    - name: Docker settings folder
+      ansible.builtin.file:
+        path: /etc/docker
+        state: directory
+        mode: "0755"
+
+    - name: Docker settings (ports on this machine only by default; logs kept small)
+      ignore_errors: "{{ ansible_check_mode }}"
+      ansible.builtin.copy:
+        dest: /etc/docker/daemon.json
+        mode: "0644"
+        content: |
+          {
+            "ip": "127.0.0.1",
+            "log-driver": "json-file",
+            "log-opts": { "max-size": "10m", "max-file": "3" }
+          }
+      notify: Restart docker
+
+    - name: Docker running
+      ignore_errors: "{{ ansible_check_mode }}"
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Apply Docker settings now
+      ansible.builtin.meta: flush_handlers
+
+    # ---- the areas --------------------------------------------------------
+    - name: Which area networks exist
+      ansible.builtin.command: docker network ls --format {% raw %}'{{.Name}}'{% endraw %}
+      register: networks
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    - name: A private network for each area
+      ansible.builtin.command: "docker network create area-{{ item }}"
+      loop: "{{ areas }}"
+      when: "('area-' ~ item) not in (networks.stdout_lines | default([]))"
+
+    - name: Where data lives
+      ansible.builtin.file:
+        path: /srv/data
+        state: directory
+        mode: "0755"
+
+    - name: A data folder for each area
+      ansible.builtin.file:
+        path: "/srv/data/{{ item }}"
+        state: directory
+        owner: "{{ login_user }}"
+        group: "{{ login_user }}"
+        mode: "0750"
+      loop: "{{ areas }}"
