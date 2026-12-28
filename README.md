@@ -56,13 +56,22 @@ machines: everything shares one operating system.
 
 - The board: firmware, and "power on after a power cut" in the firmware
   settings.
-- Installing Ubuntu Server, the user and its password.
+- Installing Ubuntu Server, the user and its password. Install with the
+  network cable plugged in. If it was not, the machine has no IPv4 address
+  until: `sudo netplan set ethernets.<name>.dhcp4=true` then
+  `sudo netplan apply`.
 - Joining Tailscale: `sudo tailscale up`, then turn key expiry off for the
   machine in the Tailscale admin page.
 - Your own login key in ~/.ssh/authorized_keys (before password logins are
   turned off).
 - This repository's deploy key: ~/.ssh/github_setup, added to the
   repository on GitHub under Settings, Deploy keys.
+
+## Rebuild proven
+
+28 Dec 2026, on a fresh Ubuntu 26.04 virtual machine (Multipass on the Mac):
+bootstrap.sh, then sudo ./check.sh, all 16 passed. Not proven there: the
+hand steps above, and the Intel/AMD build (the virtual machine was ARM).
 
 ## Secrets
 

@@ -86,13 +86,19 @@
         content: |
           # Tailscale packages for ubuntu {{ ansible_facts['distribution_release'] }}
           deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/ubuntu {{ ansible_facts['distribution_release'] }} main
+      register: tailscale_source
+
+    # A new box has just read its package lists (bootstrap.sh), so they look
+    # fresh and would not be read again; the source above is not in them yet.
+    - name: Package lists read again when the Tailscale source is new
+      when: tailscale_source is changed
+      ansible.builtin.apt:
+        update_cache: true
 
     - name: Tailscale installed
       ansible.builtin.apt:
         name: tailscale
         state: present
-        update_cache: true
-        cache_valid_time: 3600
 
     - name: Tailscale running
       ansible.builtin.service:
