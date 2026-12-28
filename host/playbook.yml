@@ -6,6 +6,8 @@
   vars:
     areas: [personal, work, sandbox]
     login_user: matthew
+    # The NAS's public key for its pull login (README.md, "Backup"). Not a secret.
+    nas_pull_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM6+uIaxEsnl2bjzHLv9QBz5U8b1wJUtHyJNV2FGZAK8 nas-pull@Photos"
 
   handlers:
     - name: Restart ssh
@@ -168,3 +170,100 @@
         group: "{{ login_user }}"
         mode: "0750"
       loop: "{{ areas }}"
+
+    # ---- backup: the NAS pulls, this server only reads ---------------------
+    # The NAS logs in here as nas-pull with its own key and copies /srv/data
+    # to itself (nas/pull.sh). This server holds no NAS login. It reads the
+    # NAS's dated copies through a read-only link. README.md, "Backup".
+    - name: Packages for the pull and the read-only link
+      ansible.builtin.apt:
+        name: [rsync, nfs-common]
+        state: present
+
+    - name: The login the NAS pulls with (no password)
+      ansible.builtin.user:
+        name: nas-pull
+        system: true
+        shell: /bin/sh
+        home: /var/lib/nas-pull
+        create_home: true
+        password: "*"
+
+    - name: The one program that login may run (a read-only copy of /srv/data)
+      ansible.builtin.copy:
+        dest: /usr/local/sbin/nas-pull-serve
+        owner: root
+        group: root
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          # Run through sudo by the nas-pull login. rrsync -ro lets rsync read
+          # /srv/data and nothing else, and refuses every other command.
+          SSH_ORIGINAL_COMMAND="$1" exec /usr/bin/rrsync -ro /srv/data
+
+    - name: nas-pull may run that one program as root
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/nas-pull
+        owner: root
+        group: root
+        mode: "0440"
+        validate: "visudo -cf %s"
+        content: |
+          nas-pull ALL=(root) NOPASSWD: /usr/local/sbin/nas-pull-serve *
+
+    - name: Folder for the NAS's key
+      ignore_errors: "{{ ansible_check_mode }}"
+      ansible.builtin.file:
+        path: /var/lib/nas-pull/.ssh
+        state: directory
+        owner: nas-pull
+        group: nas-pull
+        mode: "0700"
+
+    - name: The NAS's key, tied to that one program
+      ignore_errors: "{{ ansible_check_mode }}"
+      ansible.builtin.copy:
+        dest: /var/lib/nas-pull/.ssh/authorized_keys
+        owner: nas-pull
+        group: nas-pull
+        mode: "0600"
+        content: |
+          command="sudo /usr/local/sbin/nas-pull-serve \"$SSH_ORIGINAL_COMMAND\"",restrict {{ nas_pull_key }}
+
+    - name: The read-only link to the NAS's copies
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/mnt-nas-serverbackup.mount
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=The NAS's dated copies of this server's data (read-only)
+
+          [Mount]
+          What=192.168.20.2:/volume1/ServerBackup
+          Where=/mnt/nas/serverbackup
+          Type=nfs
+          Options=ro,soft,timeo=50,retrans=2,nosuid,nodev,noexec
+          TimeoutSec=20
+
+    - name: The link opens when it is read, so the server starts without the NAS
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/mnt-nas-serverbackup.automount
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Open the NAS's copies when they are read
+
+          [Automount]
+          Where=/mnt/nas/serverbackup
+          TimeoutIdleSec=600
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: The link is switched on
+      ignore_errors: "{{ ansible_check_mode }}"
+      ansible.builtin.systemd:
+        name: mnt-nas-serverbackup.automount
+        enabled: true
+        state: started
+        daemon_reload: true

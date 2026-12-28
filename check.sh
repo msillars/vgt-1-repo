@@ -40,6 +40,26 @@ docker ps -a --format '{{.Names}}' | grep -q scratch && bad "remove: no containe
 [ -e /srv/data/sandbox/scratch ] && bad "remove: no data left" || ok "remove: no data left"
 git status --porcelain | grep -q scratch && bad "remove: nothing left in the repository" || ok "remove: nothing left in the repository"
 
+echo "--- 3. Backup: the NAS pulls, this server only reads"
+B=/mnt/nas/serverbackup/vgt-1
+grep -q 'nas-pull-serve.*restrict' /var/lib/nas-pull/.ssh/authorized_keys 2>/dev/null && ok "the NAS's key can only run the read-only copy" || bad "the NAS's key can only run the read-only copy"
+if ! timeout 30 ls "$B/copies" >/dev/null 2>&1; then
+  echo "SKIP  the NAS's copies cannot be read from here (no NAS, or no pull yet)"
+else
+  new=$(ls -1d "$B"/copies/20* 2>/dev/null | tail -1)
+  [ -n "$new" ] && ok "a dated copy exists: $(basename "$new")" || bad "a dated copy exists"
+  [ -n "$new" ] && [ "$(basename "$new" | cut -c1-10)" \> "$(date -d '3 days ago' +%F)" ] && ok "the newest copy is less than three days old" || bad "the newest copy is less than three days old"
+  touch "$B/write-test" 2>/dev/null; [ -e "$B/write-test" ] && bad "this server cannot write to the NAS" || ok "this server cannot write to the NAS"
+  f=$(find "$new" -type f 2>/dev/null | head -1); rm -f "$f" 2>/dev/null
+  [ -n "$f" ] && [ -e "$f" ] && ok "this server cannot delete from the NAS" || bad "this server cannot delete from the NAS"
+  src="$new/sandbox/hello/index.html"
+  if [ -f "$src" ]; then
+    rm -f /srv/data/sandbox/hello/index.html; cp "$src" /srv/data/sandbox/hello/index.html
+    [ "$(cat /srv/data/sandbox/hello/index.html 2>/dev/null)" = "hello from sandbox" ] && ok "restore: a deleted file comes back from the newest copy" || bad "restore: a deleted file comes back from the newest copy"
+  else
+    bad "restore: the newest copy holds the sandbox test page"
+  fi
+fi
 echo
 [ $fails = 0 ] && echo "ALL PASSED" || echo "$fails FAILED"
 exit $fails

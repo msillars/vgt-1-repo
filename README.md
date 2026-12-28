@@ -16,6 +16,8 @@ is made into the same server by running what is here.
     check.sh              proves the areas are kept apart and that a service
                           can be created, used and removed cleanly
     bootstrap.sh          the first commands on a new box
+    nas/pull.sh           a copy of the script the NAS runs each night to pull
+                          this server's data to itself (see Backup)
 
 Data is not here. Each service's data is on the server at
 /srv/data/<area>/<service>, kept when the service is removed unless you ask
@@ -66,6 +68,44 @@ machines: everything shares one operating system.
   turned off).
 - This repository's deploy key: ~/.ssh/github_setup, added to the
   repository on GitHub under Settings, Deploy keys.
+- Passwords for services: re-entered from Bitwarden into each service's
+  .env file.
+- On the NAS, in its admin page (only if the NAS itself is replaced or
+  reset): the shared folder ServerBackup, administrators only; NFS switched
+  on, with a read-only rule on that folder for 192.168.20.5 (squash set to No mapping, so root here can read every copy;
+  read-only still holds); a scheduled task run as root each night holding nas/pull.sh. Its
+  first run makes the NAS's key and writes the public half to
+  ServerBackup/vgt-1/nas_pull.pub, which goes in host/playbook.yml as
+  nas_pull_key.
+- After this server is rebuilt its own identity changes: put the new line
+  from /etc/ssh/ssh_host_ed25519_key.pub into the NAS task (the line that
+  starts `echo "$SERVER ssh-ed25519`) and into nas/pull.sh.
+
+## Backup
+
+The setup is this repository. The data is backed up by the NAS, which pulls:
+
+- Each night the NAS (Synology "Photos", 192.168.20.2) logs in to this
+  server as `nas-pull` and copies /srv/data into a dated folder:
+  ServerBackup/vgt-1/copies/<date-time>. Files that have not changed are
+  shared between dates, so a copy only costs the space of what changed.
+- `nas-pull` has no password. Its one key can run one program, a read-only
+  copy of /srv/data (rrsync), and nothing else.
+- This server holds no NAS login and never writes to the NAS, so nothing on
+  this server can change or erase the copies.
+- This server reads the copies at /mnt/nas/serverbackup, a read-only link
+  (NFS) the NAS allows from this server's address only. To restore, copy
+  from there back into /srv/data.
+- `sudo ./check.sh` proves it: a copy exists and is recent, a write and a
+  delete from here both fail, and a deleted file comes back.
+
+Limits: the copies sit on the one NAS, so they do not survive losing the
+NAS. Nothing removes old copies yet. A live database must be dumped to a
+file by its service before the pull; copying its live files is not safe.
+
+Passwords: Bitwarden holds the master copy of every password. On this
+server a service that needs one keeps it in a git-ignored .env file only it
+can read. Ansible Vault only if host/playbook.yml itself ever needs one.
 
 ## Rebuild proven
 
