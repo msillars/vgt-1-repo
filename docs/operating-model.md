@@ -2,7 +2,7 @@
 
 How this server is worked on and run. The position at 29 December 2026. The reasons and the history are in the decision register, not here.
 
-Related pages: [What lives where](what-lives-where.md) · [Glossary](glossary.md)
+Related pages: [What lives where](what-lives-where.md) · [Data](data.md) · [Glossary](glossary.md)
 
 ## 1. What it is
 
@@ -10,12 +10,7 @@ An always-on server of Matthew's own. It runs jobs on data, usually his or a sou
 
 **Work is organised by Compose project.** A Compose project is a type of work. There are three now: personal, work and sandbox. More may be added.
 
-**Data is described two ways.** By its kind, set out on the page [What lives where](what-lives-where.md). And, where it needs extra care, by a classification. Two so far:
-
-- **Commercial:** a client's data. Stricter conditions may have to be met before it is stored here.
-- **Sensitive:** finance and health information.
-
-Everything else is unclassified. A new classification is added when a new project or idea needs one.
+**Data is described by type and by kind.** Type is what the file is. Kind is how much care it needs: open, private or sensitive, with private as the default. Commercial is a flag for someone else's data. The handling for each is on the page [Data](data.md).
 
 There is one secure way in.
 
@@ -75,7 +70,7 @@ A role is what must be done, not who does it.
 - **Compose projects cannot reach each other.** A crossing is one named, read-only function, and none exists until a second use needs it.
 - **Sandbox only ever gets made-up data.**
 - **One way in.** The Owner's own devices reach it privately. Nothing is public unless the Owner opens one service on purpose.
-- **The data rules** are on the page [What lives where](what-lives-where.md).
+- **How data is handled** is on the page [Data](data.md). Each place and its one job is on the page [What lives where](what-lives-where.md).
 
 ## 5. How this model is kept
 
