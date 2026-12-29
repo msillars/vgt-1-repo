@@ -12,3 +12,10 @@ Related pages: [The operating model](operating-model.md) · [Data](data.md) · [
 | Google Drive | The copy away from home |
 | GitHub | The server's setup. No data, no passwords |
 | Bitwarden | The master copy of every password |
+
+## On the server now
+
+- Three Compose projects: personal, work and sandbox. Each holds one test service.
+- A read-only link to the server's backup copies on the NAS.
+- A nightly backup, pulled by the NAS at 3am. First ran by itself on 29 Dec 2026.
+- No service is published. The server answers remote login only, from the home network and from Matthew's own devices away from home.

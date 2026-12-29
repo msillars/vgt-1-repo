@@ -8,7 +8,7 @@ Related pages: [What lives where](what-lives-where.md) · [Data](data.md) · [Gl
 
 An always-on server of Matthew's own. It runs jobs on data, usually his or a source he wants to compute on, with nobody sitting there, and shows him the result from anywhere.
 
-**Work is organised by Compose project.** A Compose project is a type of work. There are three now: personal, work and sandbox. More may be added.
+**Work is organised by Compose project.** A Compose project is a type of work. There are three now: personal, work and sandbox. More may be added. Each is treated as its own server for one area of work. A service is a component inside it.
 
 **Data is described by type and by kind.** Type is what the file is. Kind is how much care it needs: open, private or sensitive, with private as the default. Commercial is a flag for someone else's data. The handling for each is on the page [Data](data.md).
 

@@ -26,6 +26,16 @@ A kind or a flag is added when a new project or idea needs one.
 
 Anything bulky, or that cannot be remade, lives on the NAS and is read in place. The server holds only small working data that can be remade or is backed up (28 Dec 2026).
 
-## A list of data sets
+## The data sets
 
-Not kept yet. It is started when the first use, photos, needs one.
+What is known now, kept by hand. A row is added when a use brings a new data set.
+
+| Data set | Type | Kind | Home |
+|---|---|---|---|
+| Photos | Photo-RAW, Photo-JPG | Private | NAS |
+| The work record | Database, Markdown, documents | Private, with some Commercial | Mac |
+| Finances | Database, spreadsheet | Sensitive | Mac |
+| The server's setup | Scripts and settings | Private | GitHub |
+| Passwords | | Sensitive | Bitwarden |
+| The server's backup copies | Copy of the server's data | As the original | NAS |
+| Test pages | Made-up | Open | Server |
