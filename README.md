@@ -16,6 +16,7 @@ How the server is worked on and run, and how its data is handled, is in
     host/front-page.html  the front page: one line for each view
     host/status-collect.sh
                           the job that passes results to the status page
+    host/drives.sh        the command that opens plugged-in drives, read-only
     compose-projects/<Compose project>/
                           a Compose project is a type of work, treated as
                           its own server: personal, work, sandbox and
@@ -53,6 +54,9 @@ for it to go.
     ./service.sh remove sandbox thing   stop it and delete its folder, keep its data
     ./service.sh remove sandbox thing --data    and delete its data too
     sudo ./check.sh             run every check
+    sudo drives open            open the plugged-in drives, read-only
+    sudo drives close           let go of them, before pulling one
+    drives list                 what is open
     sudo docker compose ls      the Compose projects Docker is running
 
 The rule: nothing is set up on the server by hand. Change the files, run
@@ -220,6 +224,34 @@ it read-only, to check what has landed:
 The inbox is its own shared folder on the NAS, outside Photos, so nothing
 in it is in the source of truth, or synced anywhere, until Matthew moves it
 into Photos on the NAS.
+
+## Drives
+
+How a service reads a drive plugged into this server. Every drive is opened
+read-only: the drive itself is set read-only, and so is each volume on it.
+Nothing on this server can write to one.
+
+- Plug the drive in, then: sudo drives open. It opens every USB drive at
+  /mnt/drives/<name>. The same runs when the server starts.
+- Before pulling a drive: sudo drives close.
+- drives list shows what is open, and each volume's identity.
+- A drive's name comes from the list at the top of host/playbook.yml,
+  drive_names: the volume's identity and the name. Then ./apply.sh. A drive
+  not on the list still opens, as unnamed-<part of its identity>, so naming
+  is the only change a new drive ever needs.
+- A service is given one drive by one line in its compose.yml, under volumes:
+      - /mnt/drives/<name>:/drives/<name>:ro
+  or every drive, including one plugged in later, by:
+      - /mnt/drives:/drives:ro,rslave
+  A service not given them cannot see them.
+- The two-bay dock reports its own serial number for both bays, so a drive
+  is known by its volume, not by the bay it is in.
+- Some old drives were formatted in a case that counted in 4096-byte blocks.
+  Read the usual way they show no volume. The command tries the usual way
+  first, then that way. The two old photo drives (photos-1tb, photos-500gb)
+  are like this.
+- Opened: Mac (HFS+), Windows (NTFS, exFAT, FAT) and Linux volumes. Not
+  opened: a newer Mac volume (APFS), which this server cannot read.
 
 ## Backup
 

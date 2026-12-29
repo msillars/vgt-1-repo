@@ -30,6 +30,14 @@
         share: /volume1/PhotosInbox
         holds: The inbox for files on their way into Photos
         write: true
+    # Drives that have been given a name. id is the volume's identity, as
+    # `drives list` shows it. A drive not listed still opens, as unnamed-<id>.
+    # name: lower case letters, digits and dashes. README.md, "Drives".
+    drive_names:
+      - id: dbf0eca8-7e30-356f-987f-0d7d03ce827b
+        name: photos-1tb
+      - id: 35b3b202-71b2-3192-92dd-f70f489453e2
+        name: photos-500gb
     nas_pull_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM6+uIaxEsnl2bjzHLv9QBz5U8b1wJUtHyJNV2FGZAK8 nas-pull@Photos"
 
   handlers:
@@ -326,6 +334,53 @@
         state: started
         daemon_reload: true
       loop: "{{ nas_folders }}"
+
+    # ---- drives: each USB drive plugged in, opened read-only ----------------
+    # A service is given one drive by one line in its Compose file:
+    #   - /mnt/drives/<name>:/drives/<name>:ro
+    # or every drive, including one plugged in later, by:
+    #   - /mnt/drives:/drives:ro,rslave
+    # A service not given them cannot see them. README.md, "Drives".
+    - name: The command that opens and closes drives
+      ansible.builtin.copy:
+        src: drives.sh
+        dest: /usr/local/sbin/drives
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: The names given to drives
+      ansible.builtin.copy:
+        dest: /etc/vgt-1/drives.names
+        mode: '0644'
+        content: |
+          {% for d in drive_names %}
+          {{ d.id }} {{ d.name }}
+          {% endfor %}
+
+    - name: Drives are opened again when the server starts
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/drives-open.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Open the plugged-in drives, read-only
+          After=local-fs.target
+
+          [Service]
+          Type=oneshot
+          ExecStartPre=/usr/bin/udevadm settle
+          ExecStart=/usr/local/sbin/drives open
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: That is switched on
+      ignore_errors: "{{ ansible_check_mode }}"
+      ansible.builtin.systemd:
+        name: drives-open.service
+        enabled: true
+        daemon_reload: true
 
     # ---- the status page ---------------------------------------------------
     # The page is a service in the infrastructure Compose project

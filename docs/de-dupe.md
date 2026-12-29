@@ -59,6 +59,6 @@ Agreed 29 Dec 2026, before it was built.
 
 ## Where it stands
 
-Agreed, 29 Dec 2026. The photos Compose project is in the files with a test service. The NAS connector holds the Photos folder, the earlier scans and the inbox. Not built yet: the drives, the service.
+Agreed, 29 Dec 2026. The photos Compose project is in the files with a test service. The NAS connector holds the Photos folder, the earlier scans and the inbox. Drives are opened read-only by one command. Not built yet: the service.
 
 What it lifts from the earlier work (Projects/DeDupe in the workspace, and Photo_Management/DeDupe on the NAS): the scanner that made the RAW list (dedupe_v4.py), the duplicates page checked against what is still on disk (generate_current_dashboard_v2.py), the page of files not on the NAS (generate_report.py), and the two scripts that bring a list up to date without reading the photos again (sync_database.py, track_deletions_v2.py). Not lifted as it is: scan_missing.py, which compared against the RAW list only, so its January 2026 result is wrong for every JPG, PNG and TIF.

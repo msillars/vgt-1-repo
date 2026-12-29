@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves five things, and says PASS or FAIL for each:
+# Proves six things, and says PASS or FAIL for each:
 #   1. the Compose projects are kept apart: a service can reach its own
 #      Compose project, not another
 #   2. a service can be created, used and removed, leaving nothing behind
@@ -8,6 +8,8 @@
 #      report reaches it
 #   5. the web server: the one way in, on one address, and Docker publishes
 #      nothing anywhere else
+#   6. drives: opened by one command, read-only, and only a service given
+#      one can see it
 # Run: sudo ./check.sh
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -146,6 +148,21 @@ pub=$(docker ps --format '{{.Ports}}' | tr ',' '\n' | grep -- '->' | grep -v '^ 
 for p in $WORK infrastructure; do
   [ -z "$(get $p-net http://$W/)" ] && ok "$p cannot reach the web server" || bad "$p cannot reach the web server"
 done
+echo "--- 6. Drives"
+[ -x /usr/local/sbin/drives ] && systemctl is-enabled -q drives-open.service 2>/dev/null && ok "drives are opened by one command, and again after a restart" || bad "drives are opened by one command, and again after a restart"
+D=$(findmnt -rn -o TARGET | awk 'index($1,"/mnt/drives/")==1' | head -1)
+if [ -z "$D" ]; then
+  echo "SKIP  no drive is open (none plugged in, or sudo drives open has not been run)"
+else
+  n=${D#/mnt/drives/}
+  notro=$(findmnt -rn -o TARGET,OPTIONS | awk 'index($1,"/mnt/drives/")==1 && $2 !~ /(^|,)ro(,|$)/ {print $1}' | tr '\n' ' ')
+  [ -z "$notro" ] && ok "every open drive is read-only" || bad "every open drive is read-only (not: $notro)"
+  touch $D/write-test 2>/dev/null; [ -e $D/write-test ] && bad "nothing on this server can write to a drive" || ok "nothing on this server can write to a drive"
+  [ -n "$(docker run --rm -v $D:/drives/$n:ro busybox:stable ls /drives/$n 2>/dev/null | head -1)" ] && ok "a service given a drive can read it" || bad "a service given a drive can read it"
+  docker run --rm -v $D:/drives/$n:ro busybox:stable touch /drives/$n/write-test 2>/dev/null
+  [ -e $D/write-test ] && bad "a service given a drive cannot write to it" || ok "a service given a drive cannot write to it"
+  [ -z "$(docker run --rm busybox:stable ls /drives /mnt/drives 2>/dev/null)" ] && ok "a service not given a drive cannot see it" || bad "a service not given a drive cannot see it"
+fi
 echo
 [ $fails = 0 ] && echo "ALL PASSED" || echo "$fails FAILED"
 exit $fails

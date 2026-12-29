@@ -19,6 +19,7 @@ Each place, and its one job. The position at 29 December 2026.
 - A fifth Compose project, infrastructure, for what several use cases need. It holds the status page.
 - The web server, on the server itself: the one way in to everything Matthew looks at. Its front page lists the views. A new view is one entry in its settings file.
 - The NAS connector: a list of the NAS folders the server reaches, each read-only. A service is given a folder by one line. The list holds four now: the backup copies, the Photos folder, the earlier de-dupe scans, and the inbox. The inbox is the one folder the Operator can write to; no service can write to the NAS.
+- Drives: a drive plugged into the server is opened read-only by one command, under its name. A service is given a drive by one line. Two are named now, the old photo drives.
 - The status page: one page that shows the state of every check. Its checks are one file in the repository. A job that runs every minute on the server itself passes results to it.
 - A nightly backup, pulled by the NAS at 3am. First ran by itself on 29 Dec 2026.
 - The web server listens on the server's Tailscale address only, so only Matthew's own devices can open the front page and the status page. Otherwise the server answers remote login only, from the home network and from his own devices away from home.
