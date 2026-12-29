@@ -2,7 +2,7 @@
 
 How this server is worked on and run. The position at 29 December 2026. The reasons and the history are in the decision register, not here.
 
-Related pages: [What lives where](what-lives-where.md) · [Data](data.md) · [Glossary](glossary.md)
+[Front page](README.md) · [Operating model](operating-model.md) · [What lives where](what-lives-where.md) · [Data](data.md) · [Glossary](glossary.md) · [Use case template](use-case-template.md)
 
 ## 1. What it is
 
@@ -10,7 +10,7 @@ An always-on server of Matthew's own. It runs jobs on data, usually his or a sou
 
 **Work is organised by Compose project.** A Compose project is a type of work. There are three now: personal, work and sandbox. More may be added. Each is treated as its own server for one area of work. A service is a component inside it.
 
-**Data is described by type and by kind.** Type is what the file is. Kind is how much care it needs: open, private or sensitive, with private as the default. Commercial is a flag for someone else's data. The handling for each is on the page [Data](data.md).
+**Data is described by type and by kind.** Type is what the file is. Kind is how much care it needs: public, private, sensitive or commercial, with private as the default. The handling for each is on the page [Data](data.md).
 
 There is one secure way in.
 
@@ -29,7 +29,7 @@ A role is what must be done, not who does it.
 | Checker | Proves the change did what was agreed, independently of the Builder |
 | User | Uses a view. Sees that one thing only |
 
-**Who holds them now:** Matthew is Owner, Lead and Operator. Claude is Builder. The check script is Checker, then Matthew. Matthew is the only User so far.
+**Who holds them now:** Matthew is Owner, Lead and Operator. Claude is Builder. The acceptance test is Checker, then Matthew. Matthew is the only User so far.
 
 **The first rule: the Builder never acts as Operator** (28 Dec 2026). On the server this is enforced: the Builder's login cannot run anything privileged. On the admin pages of the NAS and the router it cannot be enforced, so any setting about access is shown to the Operator as a choice before it is set.
 
@@ -39,17 +39,17 @@ A role is what must be done, not who does it.
 
 1. The Lead agrees the plan and what counts as proven.
 2. The Builder makes the change in the files.
-3. The Checker proves it on a throwaway copy.
-4. The Operator applies it to the server and runs the check.
+3. The Checker proves it in a test environment.
+4. The Operator applies it to the server and runs the acceptance test.
 5. The Lead says it meets the bar, and it is recorded.
 
-### Adding a use
+### Adding a use case
 
-1. An idea becomes a use when it names its data, its function and its view.
+1. An idea becomes a use case when it names its data, its function and its view. It gets a page made from the [use case template](use-case-template.md).
 2. What counts as proven is agreed before it starts.
 3. It is built end to end, lifting scripts that already work.
 4. It is live and used before the next one starts.
-5. A review follows. A part is shared only when a second use needs it.
+5. A review follows. A part is shared only when a second use case needs it.
 
 ### Running unattended
 
@@ -67,7 +67,7 @@ A role is what must be done, not who does it.
 ## 4. What it holds, and who and what may see it
 
 - **One owner, many users.** Only the Owner logs in to the server or changes it. A User is given one service and nothing else.
-- **Compose projects cannot reach each other.** A crossing is one named, read-only function, and none exists until a second use needs it.
+- **Compose projects cannot reach each other.** A crossing is one named, read-only function, and none exists until a second use case needs it.
 - **Sandbox only ever gets made-up data.**
 - **One way in.** The Owner's own devices reach it privately. Nothing is public unless the Owner opens one service on purpose.
 - **How data is handled** is on the page [Data](data.md). Each place and its one job is on the page [What lives where](what-lives-where.md).

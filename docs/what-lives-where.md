@@ -2,7 +2,7 @@
 
 Each place, and its one job. The position at 29 December 2026.
 
-Related pages: [The operating model](operating-model.md) · [Data](data.md) · [Glossary](glossary.md)
+[Front page](README.md) · [Operating model](operating-model.md) · [What lives where](what-lives-where.md) · [Data](data.md) · [Glossary](glossary.md) · [Use case template](use-case-template.md)
 
 | Place | Its one job |
 |---|---|
