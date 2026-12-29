@@ -58,6 +58,26 @@ for it to go.
 The rule: nothing is set up on the server by hand. Change the files, run
 apply.sh, commit.
 
+## Adding a Compose project
+
+A Compose project is a type of work, so a new one is a change to the
+operating model as well as to the setup. Agree it with the Owner first.
+For a new one called <name>:
+
+1. host/playbook.yml: add <name> to compose_projects, before infrastructure.
+2. service.sh: add <name> to the list of names it accepts (two places on
+   one line).
+3. check.sh: add <name> to WORK, and to the line that says which Compose
+   projects Docker lists (in alphabetical order, with the count).
+4. Copy compose-projects/personal to compose-projects/<name> and change
+   personal to <name> in both files. That gives it the test service the
+   acceptance test looks for.
+5. docs/: the operating model, the glossary and What lives where each say
+   how many there are and name them.
+6. Prove it in the test environment, then ./apply.sh and sudo ./check.sh.
+
+Photos was added this way on 29 Dec 2026.
+
 ## How things are kept apart
 
 - A service runs in a container: its own software and files, sealed off
