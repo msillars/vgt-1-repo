@@ -15,6 +15,9 @@ The terms used for the server. One word for one thing. The position at 29 Decemb
 | **Kind** | How much care data needs: public, private, sensitive or commercial | Data classification | Personal, which is a Compose project |
 | **Check** | One thing whose state is worth knowing, with how often it is expected and its last result | Check; health check | |
 | **Report** | The file a job writes each time it runs, to say that it ran or that it failed | Heartbeat | |
+| **Web server** | The one way in to everything Matthew looks at. It passes each request to the right view | Reverse proxy | Gateway, which is for functions |
+| **View** | What Matthew looks at: a page a service shows | | |
+| **NAS connector** | The list of NAS folders the server reads, each read-only, and the one line that gives a folder to a service | Read-only network mount | |
 | **Status page** | The one page that shows the state of every check | Status page | |
 | **Operating model** | How the server is worked on and run | Operating model | Manual; playbook, which is the server's settings file |
 | **The setup** | The files in the repository that make the server | Configuration; infrastructure as code | |

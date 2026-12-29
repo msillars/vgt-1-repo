@@ -9,6 +9,15 @@
     compose_projects: [personal, work, sandbox, infrastructure]
     login_user: matthew
     # The NAS's public key for its pull login (README.md, "Backup"). Not a secret.
+    # The NAS, and each folder on it that this server reads. One entry is one
+    # folder, read-only, at /mnt/nas/<name>. On the NAS the folder also needs
+    # a read-only rule for this server's address (README.md, "The NAS
+    # connector"). name: lower case letters and digits only.
+    nas_address: 192.168.20.2
+    nas_folders:
+      - name: serverbackup
+        share: /volume1/ServerBackup
+        holds: The NAS's dated copies of this server's data
     nas_pull_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM6+uIaxEsnl2bjzHLv9QBz5U8b1wJUtHyJNV2FGZAK8 nas-pull@Photos"
 
   handlers:
@@ -21,6 +30,13 @@
       ansible.builtin.service:
         name: docker
         state: restarted
+
+    - name: Restart the web server
+      when: not ansible_check_mode
+      ansible.builtin.systemd:
+        name: caddy
+        state: restarted
+        daemon_reload: true
 
   tasks:
     # ---- time and updates -------------------------------------------------
@@ -246,43 +262,50 @@
         content: |
           command="sudo /usr/local/sbin/nas-pull-serve \"$SSH_ORIGINAL_COMMAND\"",restrict {{ nas_pull_key }}
 
-    - name: The read-only link to the NAS's copies
+    # ---- the NAS connector: each NAS folder this server reads ---------------
+    # A service is given one of these by one line in its Compose file:
+    #   - /mnt/nas/<name>:/nas/<name>:ro
+    # A service not given it cannot see it. README.md, "The NAS connector".
+    - name: A read-only link to each NAS folder
       ansible.builtin.copy:
-        dest: /etc/systemd/system/mnt-nas-serverbackup.mount
+        dest: "/etc/systemd/system/mnt-nas-{{ item.name }}.mount"
         mode: "0644"
         content: |
           [Unit]
-          Description=The NAS's dated copies of this server's data (read-only)
+          Description={{ item.holds }} (read-only)
 
           [Mount]
-          What=192.168.20.2:/volume1/ServerBackup
-          Where=/mnt/nas/serverbackup
+          What={{ nas_address }}:{{ item.share }}
+          Where=/mnt/nas/{{ item.name }}
           Type=nfs
           Options=ro,soft,timeo=50,retrans=2,nosuid,nodev,noexec
           TimeoutSec=20
+      loop: "{{ nas_folders }}"
 
-    - name: The link opens when it is read, so the server starts without the NAS
+    - name: Each link opens when it is read, so the server starts without the NAS
       ansible.builtin.copy:
-        dest: /etc/systemd/system/mnt-nas-serverbackup.automount
+        dest: "/etc/systemd/system/mnt-nas-{{ item.name }}.automount"
         mode: "0644"
         content: |
           [Unit]
-          Description=Open the NAS's copies when they are read
+          Description=Open the NAS folder {{ item.name }} when it is read
 
           [Automount]
-          Where=/mnt/nas/serverbackup
+          Where=/mnt/nas/{{ item.name }}
           TimeoutIdleSec=600
 
           [Install]
           WantedBy=multi-user.target
+      loop: "{{ nas_folders }}"
 
-    - name: The link is switched on
+    - name: Each link is switched on
       ignore_errors: "{{ ansible_check_mode }}"
       ansible.builtin.systemd:
-        name: mnt-nas-serverbackup.automount
+        name: "mnt-nas-{{ item.name }}.automount"
         enabled: true
         state: started
         daemon_reload: true
+      loop: "{{ nas_folders }}"
 
     # ---- the status page ---------------------------------------------------
     # The page is a service in the infrastructure Compose project
@@ -307,17 +330,17 @@
       check_mode: false
       failed_when: false
 
-    # Until this server has joined Tailscale the page is on this machine only.
-    - name: The status page is published on the Tailscale address only
-      ignore_errors: "{{ ansible_check_mode }}"
+    # The page is published on this machine only now; the web server is the
+    # way in to it. This clears the line the first version wrote.
+    - name: The status page no longer has an address of its own
       ansible.builtin.lineinfile:
         path: /etc/vgt-1/status.env
         regexp: "^STATUS_ADDRESS="
-        line: "STATUS_ADDRESS={{ (tailscale_ip.stdout_lines | default([]) | first | default('127.0.0.1')) if (tailscale_ip.rc | default(1)) == 0 else '127.0.0.1' }}"
+        state: absent
 
-    # Tailscale may come up after Docker when the server starts. This lets
-    # Docker hold the address for the page before Tailscale has it.
-    - name: A service may be published on an address that is not up yet
+    # Tailscale may come up after the web server when the server starts. This
+    # lets the web server hold its address before Tailscale has it.
+    - name: The web server may listen on an address that is not up yet
       ansible.posix.sysctl:
         name: net.ipv4.ip_nonlocal_bind
         value: "1"
@@ -382,3 +405,76 @@
         enabled: true
         state: started
         daemon_reload: true
+
+
+    # ---- the web server ----------------------------------------------------
+    # The status page was first published on the Tailscale address itself
+    # (29 Dec 2026). The web server needs that address and port, so the page
+    # is moved to this machine only before the web server is started.
+    - name: Where the status page is published now
+      ansible.builtin.command: docker port infrastructure-status-1
+      register: status_port
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    - name: The status page moves behind the web server
+      ansible.builtin.command: "docker compose -f {{ playbook_dir }}/../compose-projects/infrastructure/compose.yml up -d status"
+      when: "status_port.rc == 0 and (status_port.stdout | length) > 0 and '127.0.0.1:8100' not in status_port.stdout"
+
+    # Caddy, on the server itself: the one way in to everything Matthew looks
+    # at. Its settings are host/Caddyfile. README.md, "The web server".
+    - name: The web server
+      ansible.builtin.apt:
+        name: caddy
+        state: present
+
+    # Until this server has joined Tailscale it listens on this machine only.
+    - name: The web server listens on the Tailscale address only
+      ansible.builtin.copy:
+        dest: /etc/vgt-1/web.env
+        mode: "0644"
+        content: |
+          WEB_ADDRESS={{ (tailscale_ip.stdout_lines | default([]) | first | default('127.0.0.2')) if (tailscale_ip.rc | default(1)) == 0 else '127.0.0.2' }}
+      notify: Restart the web server
+
+    - name: Folder for the web server's own settings
+      ansible.builtin.file:
+        path: /etc/systemd/system/caddy.service.d
+        state: directory
+        mode: "0755"
+
+    - name: The web server is told that address
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/caddy.service.d/vgt-1.conf
+        mode: "0644"
+        content: |
+          [Service]
+          EnvironmentFile=/etc/vgt-1/web.env
+      notify: Restart the web server
+
+    - name: Folder for the front page
+      ansible.builtin.file:
+        path: /var/www/vgt-1
+        state: directory
+        mode: "0755"
+
+    - name: The front page
+      ansible.builtin.copy:
+        src: front-page.html
+        dest: /var/www/vgt-1/index.html
+        mode: "0644"
+
+    - name: The web server's settings
+      ansible.builtin.copy:
+        src: Caddyfile
+        dest: /etc/caddy/Caddyfile
+        mode: "0644"
+      notify: Restart the web server
+
+    - name: The web server running
+      ignore_errors: "{{ ansible_check_mode }}"
+      ansible.builtin.service:
+        name: caddy
+        state: started
+        enabled: true

@@ -1,0 +1,52 @@
+# The web server: the one way in to everything Matthew looks at.
+# Caddy, running on the server itself (not in a container). apply.sh puts
+# this file in place. It listens on one address only, WEB_ADDRESS, which
+# apply.sh sets to the server's Tailscale address, so only Matthew's own
+# devices reach it. It joins no Compose project's network: a view is
+# published by its service on this machine only (127.0.0.1, a port), and the
+# web server forwards to it.
+#
+# To add a view:
+#   1. In the service's compose.yml, publish it on this machine only:
+#        ports:
+#          - "127.0.0.1:8201:8080"
+#   2. Here, give it a path (marked below). In host/front-page.html, give
+#      it a line.
+#   3. ./apply.sh
+#
+# A tool that cannot live under a path gets its own port instead, like the
+# status page at the bottom, and a path that sends the browser there.
+{
+	auto_https off
+}
+
+http://:80 {
+	bind {$WEB_ADDRESS}
+
+	# --- views, by path ---------------------------------------------------
+	# handle_path /example/* {
+	# 	reverse_proxy 127.0.0.1:8201
+	# }
+
+	# --- views on their own port ------------------------------------------
+	redir /status http://{host}:8100/
+	redir /status/* http://{host}:8100/
+
+	# --- the front page ---------------------------------------------------
+	# The page itself is host/front-page.html: add the view's line there too.
+	handle / {
+		root * /var/www/vgt-1
+		rewrite * /index.html
+		file_server
+	}
+
+	handle {
+		respond "Nothing at this address." 404
+	}
+}
+
+# The status page (Gatus). It cannot live under a path, so it keeps a port.
+http://:8100 {
+	bind {$WEB_ADDRESS}
+	reverse_proxy 127.0.0.1:8100
+}

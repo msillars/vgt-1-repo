@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Proves four things, and says PASS or FAIL for each:
+# Proves five things, and says PASS or FAIL for each:
 #   1. the Compose projects are kept apart: a service can reach its own
 #      Compose project, not another
 #   2. a service can be created, used and removed, leaving nothing behind
 #   3. the backup: the NAS pulls, this server only reads
-#   4. the status page: on its one address, out of reach of the Compose
-#      projects, and a job's report reaches it
+#   4. the status page: out of reach of the Compose projects, and a job's
+#      report reaches it
+#   5. the web server: the one way in, on one address, and Docker publishes
+#      nothing anywhere else
 # Run: sudo ./check.sh
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -67,10 +69,17 @@ else
   else
     bad "restore: the newest copy holds the sandbox test page"
   fi
+  # The NAS connector: a service is given a NAS folder by one line.
+  seen=$(docker run --rm -v /mnt/nas/serverbackup:/nas/serverbackup:ro busybox:stable ls /nas/serverbackup/vgt-1 2>/dev/null)
+  [ -n "$seen" ] && ok "a service given a NAS folder can read it" || bad "a service given a NAS folder can read it"
+  docker run --rm -v /mnt/nas/serverbackup:/nas/serverbackup:ro busybox:stable touch /nas/serverbackup/vgt-1/write-test 2>/dev/null
+  [ -e "$B/write-test" ] && bad "a service given a NAS folder cannot write to it" || ok "a service given a NAS folder cannot write to it"
+  [ -z "$(docker run --rm busybox:stable ls /nas /mnt/nas 2>/dev/null)" ] && ok "a service not given a NAS folder cannot see it" || bad "a service not given a NAS folder cannot see it"
 fi
 
 echo "--- 4. The status page"
 . /etc/vgt-1/status.env 2>/dev/null
+. /etc/vgt-1/web.env 2>/dev/null
 sip=$(addr infrastructure-status-1)
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsS -m 3 "http://$sip:8080/health" >/dev/null 2>&1 && break; sleep 2; done
 # shown <group> <name>: true or false, as the status page last has it
@@ -79,8 +88,6 @@ import json,sys
 for e in json.load(sys.stdin):
     if e.get('group')=='$1' and e.get('name')=='$2' and e.get('results'): print(str(e['results'][-1]['success']).lower())
 " 2>/dev/null; }
-curl -fsS -m 5 "http://${STATUS_ADDRESS:-none}:8100/health" 2>/dev/null | grep -q UP && ok "the status page answers on its one address ($STATUS_ADDRESS, port 8100)" || bad "the status page answers on its one address (${STATUS_ADDRESS:-not set}, port 8100)"
-[ "$(ss -ltnH | awk '{print $4}' | grep ':8100$' | sort -u | tr '\n' ' ')" = "$STATUS_ADDRESS:8100 " ] && ok "the status page is open on that address and no other" || bad "the status page is open on that address and no other (open on: $(ss -ltnH | awk '{print $4}' | grep ':8100$' | tr '\n' ' '))"
 for p in personal work sandbox; do
   if [ -z "$sip" ] || [ -n "$(get $p-net http://$sip:8080/health)" ]; then bad "$p cannot reach the status page"; else ok "$p cannot reach the status page"; fi
 done
@@ -98,6 +105,19 @@ docker inspect -f '{{json .HostConfig.ExtraHosts}}' infrastructure-status-1 2>/d
 [ -n "$(shown server nightly-backup)" ] && ok "the nightly backup's check is on the status page" || bad "the nightly backup's check is on the status page"
 a=$(cat /srv/data/infrastructure/status/alive 2>/dev/null || echo 0)
 [ $(( $(date +%s) - a )) -lt 120 ] && ok "the time stamp the NAS reads is fresh" || bad "the time stamp the NAS reads is fresh"
+
+echo "--- 5. The web server"
+W=${WEB_ADDRESS:-none}
+curl -fsS -m 5 "http://$W/" 2>/dev/null | grep -q "Home server" && ok "the front page answers on the web server's one address ($W)" || bad "the front page answers on the web server's one address ($W)"
+curl -fsS -m 5 "http://$W:8100/health" 2>/dev/null | grep -q UP && ok "the status page answers through the web server (port 8100)" || bad "the status page answers through the web server (port 8100)"
+curl -s -m 5 -o /dev/null -w '%{redirect_url}' "http://$W/status" 2>/dev/null | grep -q ":8100/" && ok "the path /status leads to the status page" || bad "the path /status leads to the status page"
+open=$(ss -ltnpH | grep caddy | awk '{print $4}' | grep -v '^127\.0\.0\.1:2019$' | sort -u | tr '\n' ' ')
+[ "$open" = "$W:80 $W:8100 " ] && ok "the web server is open on that address and no other" || bad "the web server is open on that address and no other (open on: $open)"
+pub=$(docker ps --format '{{.Ports}}' | tr ',' '\n' | grep -- '->' | grep -v '^ *127\.0\.0\.1:' | tr '\n' ' ')
+[ -z "$pub" ] && ok "Docker publishes on this machine only" || bad "Docker publishes on this machine only (found: $pub)"
+for p in personal work sandbox infrastructure; do
+  [ -z "$(get $p-net http://$W/)" ] && ok "$p cannot reach the web server" || bad "$p cannot reach the web server"
+done
 echo
 [ $fails = 0 ] && echo "ALL PASSED" || echo "$fails FAILED"
 exit $fails

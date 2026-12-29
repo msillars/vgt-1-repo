@@ -12,6 +12,8 @@ How the server is worked on and run, and how its data is handled, is in
                           login, updates, time zone, Tailscale installed,
                           Docker installed, the Compose projects, and the
                           server's side of the status page
+    host/Caddyfile        the web server's settings: the way in to each view
+    host/front-page.html  the front page: one line for each view
     host/status-collect.sh
                           the job that passes results to the status page
     compose-projects/<Compose project>/
@@ -106,9 +108,9 @@ machines: everything shares one operating system.
 
 ## The status page
 
-One page that shows the state of every check: http://<this server's Tailscale
-name or address>:8100, from Matthew's own devices only. It is the service
-`status` in the infrastructure Compose project. Gatus is the engine.
+One page that shows the state of every check: http://vgt-1/status, from
+Matthew's own devices only. It is the service `status` in the infrastructure
+Compose project. Gatus is the engine.
 
 - The checks are one file: compose-projects/infrastructure/status/config.yaml.
   One entry is one check. The page sees a change within a minute; nothing
@@ -123,18 +125,59 @@ name or address>:8100, from Matthew's own devices only. It is the service
   The page looks at one thing for itself: the house's internet connection.
   It connects to nothing on this server.
 - No Compose project can reach the page, and the page cannot reach into
-  them. The page is published on the Tailscale address only.
+  them. The page is published on this machine only; the web server is the
+  way in to it.
 - The page cannot say that the server itself is down. The NAS does: every 15
   minutes it reads a time stamp this server writes each minute, through the
   login the nightly pull already uses, and emails once if the stamp has gone
   stale (nas/watch.sh).
-- The page's token and address are in /etc/vgt-1/status.env, made by
+- The page's token is in /etc/vgt-1/status.env, made by
   apply.sh. Not a password of Matthew's, and not in Bitwarden: a new one is
   made on a rebuild.
 
 Limits: a failure is seen when the page is next looked at. Nothing reaches
 Matthew if the house loses power or its internet. The page's history is on
 the server only and can be remade.
+
+## The web server
+
+The one way in to everything Matthew looks at: http://vgt-1/ from his own
+devices. Caddy, on the server itself, not in a container. Its settings are
+host/Caddyfile, put in place by apply.sh.
+
+- It listens on the server's Tailscale address only (/etc/vgt-1/web.env,
+  written by apply.sh).
+- A service that has a view publishes it on this machine only (127.0.0.1 and
+  a port). The web server passes requests to it. So the web server joins no
+  Compose project's network, and Docker publishes nothing anywhere else.
+- The front page (host/front-page.html) lists the views. To add one:
+  host/Caddyfile says how, at the top. Then ./apply.sh.
+- Views are told apart by path: http://vgt-1/<name>/. A tool that cannot
+  live under a path keeps its own port, and its path sends the browser
+  there. The status page is one: http://vgt-1/status goes to port 8100.
+- No padlock in the browser for now. Tailscale already encrypts everything
+  between Matthew's devices and the server.
+
+## The NAS connector
+
+How a service reads a folder on the NAS in place. The rule (28 Dec 2026):
+read-only, limited to this server's address, one folder at a time, each
+named here. This server never writes to the NAS and has no account on it.
+
+- The folders are a list at the top of host/playbook.yml, nas_folders. One
+  entry is one folder, read-only, at /mnt/nas/<name>. Then ./apply.sh.
+- On the NAS, in its admin page, the shared folder also needs a read-only
+  rule (NFS) for this server's address, 192.168.20.5. That is a setting
+  about access, so Matthew sets it.
+- A service is given a folder by one line in its compose.yml, under volumes:
+      - /mnt/nas/<name>:/nas/<name>:ro
+  A service not given it cannot see it.
+- Each link opens when it is first read, so the server starts with the NAS
+  off. A service given a folder will not start while the NAS is off: it
+  fails after about 20 seconds, it does not hang. It has to be started
+  again once the NAS is back.
+- The list holds one folder now: serverbackup, the NAS's copies of this
+  server's data (see Backup).
 
 ## Backup
 
@@ -149,7 +192,8 @@ The setup is this repository. The data is backed up by the NAS, which pulls:
 - This server holds no NAS login and never writes to the NAS, so nothing on
   this server can change or erase the copies.
 - This server reads the copies at /mnt/nas/serverbackup, a read-only link
-  (NFS) the NAS allows from this server's address only. To restore, copy
+  (NFS) the NAS allows from this server's address only. It is the first
+  entry of the NAS connector. To restore, copy
   from there back into /srv/data.
 - `sudo ./check.sh` proves it: a copy exists and is recent, a write and a
   delete from here both fail, and a deleted file comes back.

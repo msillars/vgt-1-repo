@@ -79,7 +79,7 @@ A role is what must be done, not who does it.
 - **Compose projects cannot reach each other.** A crossing is one named, read-only function, and none exists until a second use case needs it.
 - **Infrastructure is out of reach.** No Compose project can reach the infrastructure Compose project, and it cannot reach into them. A job reports by writing a file in its own data folder, and the server passes it on.
 - **Sandbox only ever gets made-up data.**
-- **One way in.** The Owner's own devices reach it privately. Nothing is public unless the Owner opens one service on purpose.
+- **One way in.** The Owner's own devices reach it privately. Everything he looks at is reached through the web server. Nothing is public unless the Owner opens one service on purpose.
 - **How data is handled** is on the page [Data](data.md). Each place and its one job is on the page [What lives where](what-lives-where.md).
 
 ## 5. How this model is kept
