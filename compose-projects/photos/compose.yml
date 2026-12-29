@@ -1,0 +1,9 @@
+# The photos Compose project: every service folder beside this file, joined into one.
+# Written by service.sh. Do not edit by hand.
+name: photos
+include:
+  - hello/compose.yml
+networks:
+  default:
+    name: photos-net
+    external: true

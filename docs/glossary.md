@@ -6,7 +6,7 @@ The terms used for the server. One word for one thing. The position at 29 Decemb
 
 | Term | What it means | Standard name | Not |
 |---|---|---|---|
-| **Compose project** | A type of work, treated as its own server. Three now: personal, work, sandbox. A fourth holds infrastructure | Compose project | Area |
+| **Compose project** | A type of work, treated as its own server. Four now: personal, work, sandbox, photos. A fifth holds infrastructure | Compose project | Area |
 | **Infrastructure** | What several use cases need and none of them owns. Also the name of the Compose project that holds it | Platform services; shared services | Use case, for something every use case needs |
 | **Service** | A component inside a Compose project. One folder, one file | Service | Compose project, for a single service |
 | **Use case** | Something the server does for Matthew, once it names its data, function and view. Until then it is an idea | Use case | Use |

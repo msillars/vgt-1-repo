@@ -4,9 +4,9 @@
   connection: local
   become: true
   vars:
-    # personal, work and sandbox are types of work. infrastructure holds what
+    # personal, work, sandbox and photos are types of work. infrastructure holds what
     # several use cases need and none owns (docs/operating-model.md).
-    compose_projects: [personal, work, sandbox, infrastructure]
+    compose_projects: [personal, work, sandbox, photos, infrastructure]
     login_user: matthew
     # The NAS's public key for its pull login (README.md, "Backup"). Not a secret.
     # The NAS, and each folder on it that this server reads. One entry is one

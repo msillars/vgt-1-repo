@@ -16,9 +16,11 @@ fails=0
 ok()  { echo "PASS  $1"; }
 bad() { echo "FAIL  $1"; fails=$((fails+1)); }
 get() { docker run --rm --network "$1" busybox:stable wget -qO- -T 4 "$2" 2>/dev/null; }
+# The Compose projects for work. infrastructure is apart from all of them.
+WORK="personal work sandbox photos"
 addr() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$1" 2>/dev/null; }
 
-for p in personal work sandbox; do
+for p in $WORK; do
   mkdir -p /srv/data/$p/hello; echo "hello from $p" > /srv/data/$p/hello/index.html
   docker compose -f compose-projects/$p/compose.yml up -d hello >/dev/null 2>&1 || bad "start the test service in $p"
 done
@@ -28,11 +30,11 @@ docker compose -f compose-projects/infrastructure/compose.yml up -d status >/dev
 sleep 2
 
 echo "--- 1. Compose projects kept apart"
-[ "$(docker compose ls -a -q | sort | tr '\n' ' ')" = "infrastructure personal sandbox work " ] && ok "Docker lists four Compose projects: infrastructure, personal, sandbox, work" || bad "Docker lists four Compose projects: infrastructure, personal, sandbox, work (it lists: $(docker compose ls -a -q | sort | tr '\n' ' '))"
-for p in personal work sandbox; do
+[ "$(docker compose ls -a -q | sort | tr '\n' ' ')" = "infrastructure personal photos sandbox work " ] && ok "Docker lists five Compose projects: infrastructure, personal, photos, sandbox, work" || bad "Docker lists five Compose projects: infrastructure, personal, photos, sandbox, work (it lists: $(docker compose ls -a -q | sort | tr '\n' ' '))"
+for p in $WORK; do
   [ "$(get $p-net http://hello:8080)" = "hello from $p" ] && ok "inside $p, its service answers" || bad "inside $p, its service answers"
 done
-for from in personal work sandbox; do for to in personal work sandbox; do
+for from in $WORK; do for to in $WORK; do
   [ "$from" = "$to" ] && continue
   ip=$(addr "$to-hello-1")
   if [ -z "$ip" ] || [ -n "$(get $from-net http://$ip:8080)" ]; then bad "$from cannot reach $to"; else ok "$from cannot reach $to"; fi
@@ -88,7 +90,7 @@ import json,sys
 for e in json.load(sys.stdin):
     if e.get('group')=='$1' and e.get('name')=='$2' and e.get('results'): print(str(e['results'][-1]['success']).lower())
 " 2>/dev/null; }
-for p in personal work sandbox; do
+for p in $WORK; do
   if [ -z "$sip" ] || [ -n "$(get $p-net http://$sip:8080/health)" ]; then bad "$p cannot reach the status page"; else ok "$p cannot reach the status page"; fi
 done
 systemctl is-active -q status-collect.timer && ok "results are passed to the status page every minute" || bad "results are passed to the status page every minute"
@@ -116,7 +118,7 @@ open=$(ss -ltnpH | grep caddy | awk '{print $4}' | grep -v '^127\.0\.0\.1:2019$'
 [ "$open" = "$W:80 $W:8100 " ] && ok "the web server is open on that address and no other" || bad "the web server is open on that address and no other (open on: $open)"
 pub=$(docker ps --format '{{.Ports}}' | tr ',' '\n' | grep -- '->' | grep -v '^ *127\.0\.0\.1:' | tr '\n' ' ')
 [ -z "$pub" ] && ok "Docker publishes on this machine only" || bad "Docker publishes on this machine only (found: $pub)"
-for p in personal work sandbox infrastructure; do
+for p in $WORK infrastructure; do
   [ -z "$(get $p-net http://$W/)" ] && ok "$p cannot reach the web server" || bad "$p cannot reach the web server"
 done
 echo

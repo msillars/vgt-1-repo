@@ -9,6 +9,7 @@ The place to read, and to record, how Matthew and Claude work on and with the se
 | [Data](data.md) | Type and kind, how each kind is handled, the known data sets |
 | [Glossary](glossary.md) | The terms, each with its standard name and the word not to use |
 | [Use case template](use-case-template.md) | The page a new use case starts from |
+| [Use case: De-dupe](de-dupe.md) | One source of truth on the NAS: any drive checked against it, and what is missing brought in |
 
 ## How to record
 

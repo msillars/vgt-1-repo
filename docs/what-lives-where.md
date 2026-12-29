@@ -15,8 +15,8 @@ Each place, and its one job. The position at 29 December 2026.
 
 ## On the server now
 
-- Three Compose projects for work: personal, work and sandbox. Each holds one test service, and sandbox holds a test job.
-- A fourth Compose project, infrastructure, for what several use cases need. It holds the status page.
+- Four Compose projects for work: personal, work, sandbox and photos. Each holds one test service, and sandbox holds a test job. Photos was added on 29 Dec 2026 for the use case [De-dupe](de-dupe.md).
+- A fifth Compose project, infrastructure, for what several use cases need. It holds the status page.
 - The web server, on the server itself: the one way in to everything Matthew looks at. Its front page lists the views. A new view is one entry in its settings file.
 - The NAS connector: a list of the NAS folders the server reads, each read-only. A service is given a folder by one line. The list holds one folder now, the backup copies.
 - The status page: one page that shows the state of every check. Its checks are one file in the repository. A job that runs every minute on the server itself passes results to it.

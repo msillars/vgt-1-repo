@@ -8,7 +8,7 @@ How this server is worked on and run. The position at 29 December 2026. The reas
 
 An always-on server of Matthew's own. It runs jobs on data, usually his or a source he wants to compute on, with nobody sitting there, and shows him the result from anywhere.
 
-**Work is organised by Compose project.** A Compose project is a type of work. There are three for work now: personal, work and sandbox. More may be added. Each is treated as its own server for one area of work. A service is a component inside it. A fourth Compose project, infrastructure, holds what several use cases need and none of them owns.
+**Work is organised by Compose project.** A Compose project is a type of work. There are four for work now: personal, work, sandbox and photos. More may be added. Each is treated as its own server for one area of work. A service is a component inside it. A fifth Compose project, infrastructure, holds what several use cases need and none of them owns.
 
 **Data is described by type and by kind.** Type is what the file is. Kind is how much care it needs: public, private, sensitive or commercial, with private as the default. The handling for each is on the page [Data](data.md).
 

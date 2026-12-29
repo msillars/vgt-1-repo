@@ -18,9 +18,9 @@ How the server is worked on and run, and how its data is handled, is in
                           the job that passes results to the status page
     compose-projects/<Compose project>/
                           a Compose project is a type of work, treated as
-                          its own server: personal, work and sandbox.
-                          A fourth, infrastructure, holds what several use
-                          cases need: the status page
+                          its own server: personal, work, sandbox and
+                          photos. One more, infrastructure, holds what
+                          several use cases need: the status page
     compose-projects/<Compose project>/<service>/compose.yml
                           one folder per service, one Compose file in it
     compose-projects/<Compose project>/compose.yml
@@ -64,7 +64,7 @@ apply.sh, commit.
   from the server.
 - Its data lives outside it, in /srv/data/<Compose project>/<service>.
 - Each Compose project has its own private network (personal-net, work-net,
-  sandbox-net, infrastructure-net). Services in one Compose project can reach each other by
+  sandbox-net, photos-net, infrastructure-net). Services in one Compose project can reach each other by
   name; services in different Compose projects cannot reach each other.
 - A service only sees the data folders its Compose file gives it.
 - Docker publishes ports on 127.0.0.1 only unless a Compose file says

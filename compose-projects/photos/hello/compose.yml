@@ -1,0 +1,8 @@
+# A test service: serves one page from its data folder. Safe to remove.
+services:
+  hello:
+    image: busybox:stable
+    command: httpd -f -p 8080 -h /data
+    volumes:
+      - /srv/data/photos/hello:/data
+    restart: unless-stopped

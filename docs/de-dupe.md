@@ -1,0 +1,64 @@
+# Use case: De-dupe
+
+The first use case. Where it stands is kept current.
+
+[Front page](README.md) · [Operating model](operating-model.md) · [What lives where](what-lives-where.md) · [Data](data.md) · [Glossary](glossary.md) · [Use case template](use-case-template.md)
+
+## What it is for
+
+One source of truth on the NAS, backed up to the cloud. Any drive can be checked against it, and what the NAS does not have is found and brought in, so the old drives can be retired and reused. For now it is photos (DNG, CRW, JPG and everything else in the Photos folder). It is built to be used again for other files. (Matthew, 29 Dec 2026)
+
+## Data
+
+| Data set | Type | Kind | Home |
+|---|---|---|---|
+| Photos | Every file type in the Photos folder | Private | NAS, read in place through the NAS connector |
+| A drive being checked | Every file type | Private | The drive, in the dock on the server, read-only |
+| The catalogue: every file seen, its size, its fingerprint (SHA-256), the place it was seen, when it was read, and any error | Database | Private | Server. Backed up nightly. Can be remade |
+| The earlier scans: the RAW list (88,421 files, 10 Nov 2025), the exports list (81,980 files, 25 Oct 2025) and the scan of the Seagate drive (9,504 files, 16 Jan 2026) | Database | Private | NAS, in Photo_Management/DeDupe. Brought into the catalogue whole, so nothing in them is lost |
+
+A place is the NAS or one named drive. One catalogue holds them all, so it can say which places hold a file.
+
+## Function
+
+Four steps. Each can be stopped and run again, and running it twice gives the same answer.
+
+1. Read a place. Fingerprint every file and record it. Every file that could not be read is named. A file is not read again when its path and size match an earlier row and it has not been modified since that row was made.
+2. Compare a drive with the NAS. Every file on the drive goes in one of three lists: on the NAS, not on the NAS, could not be read. It refuses to compare when the read of the NAS is not complete.
+3. Write the list of files to bring in. This is a proposal. The Operator runs the copy into the inbox folder on the NAS, and the service checks each fingerprint after it lands. The Owner moves the files from the inbox into Photos.
+4. Bring the catalogue up to date after files are added, moved or removed, without reading unchanged files again.
+
+What it may see: the Photos folder and the drives it is given, all read-only, and its own data folder. It changes no photo. Reading the NAS runs unattended and reports to the status page.
+
+Exact copies only for now: an edited or re-saved version of a photo counts as a different file.
+
+## View
+
+One page, through the web server, from Matthew's own devices: what each place holds; for a drive, the three lists, grouped by folder; duplicates inside the NAS, as pairs of folders with the files only one of them holds.
+
+## Where it lives
+
+The photos Compose project. The service is de-dupe.
+
+It needs, from infrastructure: the Photos folder as an entry in the NAS connector, read-only; the dock drives opened read-only from the files, not by hand; an inbox folder on the NAS that the server can write to and nothing else (Matthew chose this on 29 Dec 2026, for now). The inbox changes the rule of 28 Dec 2026 that the server never writes to the NAS; the README and the operating model are changed when it is built.
+
+## Proven when
+
+Agreed 29 Dec 2026, before it was built.
+
+1. The whole Photos folder is read. The count matches a plain count of its files, and every unreadable file is named.
+2. A random 500 of the files trusted from the earlier scans are read again, and every fingerprint matches.
+3. The 1 TB drive in the dock is read, and its three lists add up to the files read.
+4. Matthew picks 20 from each list and they are right.
+5. Running it twice gives the same answer, and nothing on the NAS or the drive has changed.
+6. The missing files reach the NAS through the inbox, each one is checked, and a second compare shows none missing.
+7. The second drive is done with no change to the setup beyond naming it.
+8. The photos Compose project cannot reach the other Compose projects, and they cannot reach it.
+9. The acceptance test still passes.
+10. Matthew looks over the result at the end.
+
+## Where it stands
+
+Agreed, 29 Dec 2026. The photos Compose project is in the files with a test service. Not built yet: the NAS connector entries, the drives, the service.
+
+What it lifts from the earlier work (Projects/DeDupe in the workspace, and Photo_Management/DeDupe on the NAS): the scanner that made the RAW list (dedupe_v4.py), the duplicates page checked against what is still on disk (generate_current_dashboard_v2.py), the page of files not on the NAS (generate_report.py), and the two scripts that bring a list up to date without reading the photos again (sync_database.py, track_deletions_v2.py). Not lifted as it is: scan_missing.py, which compared against the RAW list only, so its January 2026 result is wrong for every JPG, PNG and TIF.
