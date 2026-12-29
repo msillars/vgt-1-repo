@@ -4,7 +4,7 @@
   connection: local
   become: true
   vars:
-    areas: [personal, work, sandbox]
+    compose_projects: [personal, work, sandbox]
     login_user: matthew
     # The NAS's public key for its pull login (README.md, "Backup"). Not a secret.
     nas_pull_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM6+uIaxEsnl2bjzHLv9QBz5U8b1wJUtHyJNV2FGZAK8 nas-pull@Photos"
@@ -143,18 +143,32 @@
     - name: Apply Docker settings now
       ansible.builtin.meta: flush_handlers
 
-    # ---- the areas --------------------------------------------------------
-    - name: Which area networks exist
+    # ---- the Compose projects ----------------------------------------------
+    # A Compose project is a type of work. Each has its own private network
+    # and its own data folder. Its services are in compose-projects/<name>/.
+    - name: Which networks exist
       ansible.builtin.command: docker network ls --format {% raw %}'{{.Name}}'{% endraw %}
       register: networks
       changed_when: false
       check_mode: false
       failed_when: false
 
-    - name: A private network for each area
-      ansible.builtin.command: "docker network create area-{{ item }}"
-      loop: "{{ areas }}"
-      when: "('area-' ~ item) not in (networks.stdout_lines | default([]))"
+    - name: A private network for each Compose project
+      ansible.builtin.command: "docker network create {{ item }}-net"
+      loop: "{{ compose_projects }}"
+      when: "(item ~ '-net') not in (networks.stdout_lines | default([]))"
+
+    # Until 29 Dec 2026 each service was its own Compose project, on a network
+    # named area-<name>. These two clear that layout where it still exists.
+    - name: Test services from the old layout removed
+      ansible.builtin.shell: "ids=$(docker ps -aq --filter label=com.docker.compose.project={{ item }}-hello); [ -z \"$ids\" ] || docker rm -f $ids"
+      loop: "{{ compose_projects }}"
+      when: "('area-' ~ item) in (networks.stdout_lines | default([]))"
+
+    - name: Networks from the old layout removed
+      ansible.builtin.command: "docker network rm area-{{ item }}"
+      loop: "{{ compose_projects }}"
+      when: "('area-' ~ item) in (networks.stdout_lines | default([]))"
 
     - name: Where data lives
       ansible.builtin.file:
@@ -162,14 +176,14 @@
         state: directory
         mode: "0755"
 
-    - name: A data folder for each area
+    - name: A data folder for each Compose project
       ansible.builtin.file:
         path: "/srv/data/{{ item }}"
         state: directory
         owner: "{{ login_user }}"
         group: "{{ login_user }}"
         mode: "0750"
-      loop: "{{ areas }}"
+      loop: "{{ compose_projects }}"
 
     # ---- backup: the NAS pulls, this server only reads ---------------------
     # The NAS logs in here as nas-pull with its own key and copies /srv/data

@@ -1,0 +1,9 @@
+# The work Compose project: every service folder beside this file, joined into one.
+# Written by service.sh. Do not edit by hand.
+name: work
+include:
+  - hello/compose.yml
+networks:
+  default:
+    name: work-net
+    external: true

@@ -1,14 +1,8 @@
 # A test service: serves one page from its data folder. Safe to remove.
-name: work-hello
 services:
   hello:
     image: busybox:stable
     command: httpd -f -p 8080 -h /data
     volumes:
       - /srv/data/work/hello:/data
-    networks: [area]
     restart: unless-stopped
-networks:
-  area:
-    external: true
-    name: area-work

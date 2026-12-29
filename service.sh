@@ -1,24 +1,68 @@
 #!/usr/bin/env bash
-# One service is one folder: areas/<area>/<service>/compose.yml
-#   ./service.sh new|up|down|remove <area> <service> [--data]
+# A Compose project is a type of work: personal, work or sandbox. Each has its
+# own private network and its own services, kept apart from the others.
+# A service is one folder inside it:
+#   compose-projects/<Compose project>/<service>/compose.yml
+# In that file the service has the same name as its folder.
+#   ./service.sh new|up|down|remove <Compose project> <service> [--data]
 set -euo pipefail
 cd "$(dirname "$0")"
-act="${1:-}"; area="${2:-}"; svc="${3:-}"; opt="${4:-}"
-case "$area" in personal|work|sandbox) ;; *) echo "Area must be personal, work or sandbox"; exit 1;; esac
-[[ "$svc" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "Service name: lower case letters, digits and dashes"; exit 1; }
-dir="areas/$area/$svc"; data="/srv/data/$area/$svc"
+act="${1:-}"; proj="${2:-}"; svc="${3:-}"; opt="${4:-}"
+usage="Usage: ./service.sh new|up|down|remove <Compose project> <service> [--data]"
+case "$proj" in personal|work|sandbox) ;; *) echo "The Compose project must be personal, work or sandbox"; echo "$usage"; exit 1;; esac
+dir="compose-projects/$proj"; file="$dir/compose.yml"
 docker_() { if docker info >/dev/null 2>&1; then docker "$@"; else sudo docker "$@"; fi; }
+
+# Writes the Compose project's own file from the service folders beside it,
+# so the list of services is never typed.
+join() {
+  local f found=0
+  { echo "# The $proj Compose project: every service folder beside this file, joined into one."
+    echo "# Written by service.sh. Do not edit by hand."
+    echo "name: $proj"
+    for f in "$dir"/*/compose.yml; do
+      [ -e "$f" ] || continue
+      [ $found = 0 ] && echo "include:"
+      found=1
+      echo "  - $(basename "$(dirname "$f")")/compose.yml"
+    done
+    [ $found = 0 ] && echo "services: {}"
+    echo "networks:"
+    echo "  default:"
+    echo "    name: $proj-net"
+    echo "    external: true"
+  } > "$file"
+}
+
+if [ "$act" = join ]; then join; echo "Wrote $file"; exit 0; fi
+[[ "$svc" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "Service name: lower case letters, digits and dashes"; echo "$usage"; exit 1; }
+sdir="$dir/$svc"; data="/srv/data/$proj/$svc"
+
 case "$act" in
   new)
-    [ -e "$dir" ] && { echo "$dir already exists"; exit 1; }
-    mkdir -p "$dir" "$data"
-    sed -e "s/personal/$area/g" -e "s/-hello/-$svc/" -e "s#/hello:#/$svc:#" areas/personal/hello/compose.yml > "$dir/compose.yml"
-    echo "Made $dir and $data. Edit $dir/compose.yml, then: ./service.sh up $area $svc" ;;
-  up)     mkdir -p "$data"; docker_ compose -f "$dir/compose.yml" up -d ;;
-  down)   docker_ compose -f "$dir/compose.yml" down ;;
+    [ -e "$sdir" ] && { echo "$sdir already exists"; exit 1; }
+    mkdir -p "$sdir" "$data"
+    cat > "$sdir/compose.yml" <<TEMPLATE
+# Made from the template: serves one page from its data folder. Change it to what this service is.
+services:
+  $svc:
+    image: busybox:stable
+    command: httpd -f -p 8080 -h /data
+    volumes:
+      - $data:/data
+    restart: unless-stopped
+TEMPLATE
+    join
+    echo "Made $sdir and $data. Edit $sdir/compose.yml, then: ./service.sh up $proj $svc" ;;
+  up)
+    [ -e "$sdir/compose.yml" ] || { echo "No such service: $sdir"; exit 1; }
+    mkdir -p "$data"; join
+    docker_ compose -f "$file" up -d "$svc" ;;
+  down)
+    docker_ compose -f "$file" rm -sf "$svc" ;;
   remove)
-    docker_ compose -f "$dir/compose.yml" down --remove-orphans
-    rm -rf "$dir"; echo "Removed $dir"
+    [ -e "$sdir/compose.yml" ] && docker_ compose -f "$file" rm -sf "$svc"
+    rm -rf "$sdir"; join; echo "Removed $sdir"
     if [ "$opt" = "--data" ]; then sudo rm -rf "$data"; echo "Removed $data"; else echo "Data kept at $data"; fi ;;
-  *) echo "Usage: ./service.sh new|up|down|remove <area> <service> [--data]"; exit 1 ;;
+  *) echo "$usage"; exit 1 ;;
 esac
