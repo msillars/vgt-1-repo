@@ -1,0 +1,85 @@
+# The operating model
+
+How this server is worked on and run. The position at 29 December 2026. The reasons and the history are in the decision register, not here.
+
+Related pages: [What lives where](what-lives-where.md) · [Glossary](glossary.md)
+
+## 1. What it is
+
+An always-on server of Matthew's own. It runs jobs on data, usually his or a source he wants to compute on, with nobody sitting there, and shows him the result from anywhere.
+
+**Work is organised by Compose project.** A Compose project is a type of work. There are three now: personal, work and sandbox. More may be added.
+
+**Data is described two ways.** By its kind, set out on the page [What lives where](what-lives-where.md). And, where it needs extra care, by a classification. Two so far:
+
+- **Commercial:** a client's data. Stricter conditions may have to be met before it is stored here.
+- **Sensitive:** finance and health information.
+
+Everything else is unclassified. A new classification is added when a new project or idea needs one.
+
+There is one secure way in.
+
+AI is used as a service that calls his functions. He does not serve it.
+
+## 2. Who does what
+
+A role is what must be done, not who does it.
+
+| Role | What must be done |
+|---|---|
+| Owner | Decides what it is for and what is allowed. Carries the risk |
+| Lead | Holds the design and the order of work. Says what good enough is |
+| Builder | Makes the change, inside the design, in the files |
+| Operator | Holds the keys. Applies changes, grants access, runs anything privileged |
+| Checker | Proves the change did what was agreed, independently of the Builder |
+| User | Uses a view. Sees that one thing only |
+
+**Who holds them now:** Matthew is Owner, Lead and Operator. Claude is Builder. The check script is Checker, then Matthew. Matthew is the only User so far.
+
+**The first rule: the Builder never acts as Operator** (28 Dec 2026). On the server this is enforced: the Builder's login cannot run anything privileged. On the admin pages of the NAS and the router it cannot be enforced, so any setting about access is shown to the Operator as a choice before it is set.
+
+## 3. How work is done
+
+### Changing the setup
+
+1. The Lead agrees the plan and what counts as proven.
+2. The Builder makes the change in the files.
+3. The Checker proves it on a throwaway copy.
+4. The Operator applies it to the server and runs the check.
+5. The Lead says it meets the bar, and it is recorded.
+
+### Adding a use
+
+1. An idea becomes a use when it names its data, its function and its view.
+2. What counts as proven is agreed before it starts.
+3. It is built end to end, lifting scripts that already work.
+4. It is live and used before the next one starts.
+5. A review follows. A part is shared only when a second use needs it.
+
+### Running unattended
+
+1. A job has one home and its own identity. It touches only what the data rules give it.
+2. A job never changes what cannot be remade. Anything that would move or delete it comes to the Owner as a proposal.
+3. A result says what it ran on, and running it twice gives the same answer.
+4. Silence is not success. A job reports that it ran, and the Owner hears when one fails. *Not yet built: a status page.*
+
+### Standing rules
+
+- Nothing is set up by hand. The files are the server (20 Dec 2026).
+- Nothing existing is changed without the whole being considered (27 Dec 2026).
+- A rule exists because something went wrong. No gate is added that the Owner has not asked for (28 Dec 2026).
+
+## 4. What it holds, and who and what may see it
+
+- **One owner, many users.** Only the Owner logs in to the server or changes it. A User is given one service and nothing else.
+- **Compose projects cannot reach each other.** A crossing is one named, read-only function, and none exists until a second use needs it.
+- **Sandbox only ever gets made-up data.**
+- **One way in.** The Owner's own devices reach it privately. Nothing is public unless the Owner opens one service on purpose.
+- **The data rules** are on the page [What lives where](what-lives-where.md).
+
+## 5. How this model is kept
+
+1. It is read when work on the server calls for it.
+2. If a conversation needs to change it, the change is made then, with the Owner's agreement.
+3. It holds the current position only.
+4. If this page and the server disagree, that is a fault to fix.
