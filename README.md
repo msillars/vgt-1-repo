@@ -120,7 +120,7 @@ Compose project. Gatus is the engine.
   failed. The lines after say what it ran on. The job needs no network.
 - Every minute the server itself (host/status-collect.sh, run by a timer)
   passes each new report to the page. A job that has not reported for longer
-  than its entry allows shows as late. Every ten minutes the same job runs
+  than its entry allows shows as late, within twice that time. Every ten minutes the same job runs
   the server's own checks: disk space, and the age of the newest backup copy.
   The page looks at one thing for itself: the house's internet connection.
   It connects to nothing on this server.

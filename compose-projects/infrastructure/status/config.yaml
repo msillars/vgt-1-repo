@@ -9,6 +9,8 @@
 #   name      the file's name: lower case letters, digits and dashes
 #   group     the job's Compose project
 #   interval  how often it should report. Later than this, it shows as late.
+#             The page looks once per interval, so it can take up to twice
+#             the interval to show.
 #
 # The group "server" is checked by the server itself (host/status-collect.sh),
 # except internet, which the page looks at for itself every five minutes: it
