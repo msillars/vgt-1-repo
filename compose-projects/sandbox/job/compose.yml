@@ -1,0 +1,18 @@
+# A test job: every minute it writes a report that it ran, as any job does.
+# The status page shows it as test-job. Safe to remove (and its entry in
+# compose-projects/infrastructure/status/config.yaml).
+services:
+  job:
+    image: busybox:stable
+    command:
+      - sh
+      - -c
+      - |
+        mkdir -p /data/report
+        while true; do
+          printf 'ok\nA test job. It ran on nothing, at %s\n' "$$(date '+%Y-%m-%d %H:%M')" > /data/report/test-job
+          sleep 60
+        done
+    volumes:
+      - /srv/data/sandbox/job:/data
+    restart: unless-stopped

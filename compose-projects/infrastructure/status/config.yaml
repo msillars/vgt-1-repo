@@ -1,0 +1,47 @@
+# The checks the status page shows. One entry is one check.
+#
+# To add a check for a job: add an entry here, and have the job write a file
+#   /srv/data/<Compose project>/<service>/report/<name>
+# each time it runs. First line: ok or failed. The lines after say what it
+# ran on. Then: ./service.sh up infrastructure status
+#
+#   name      the file's name: lower case letters, digits and dashes
+#   group     the job's Compose project
+#   interval  how often it should report. Later than this, it shows as late.
+#
+# The group "server" is checked by the server itself (host/status-collect.sh),
+# except remote-login, which the page looks at for itself every five minutes.
+storage:
+  type: sqlite
+  path: /data/status.db
+
+ui:
+  title: Home server status
+  header: Home server status
+
+endpoints:
+  - name: remote-login
+    group: server
+    url: "tcp://host.docker.internal:22"
+    interval: 5m
+    conditions:
+      - "[CONNECTED] == true"
+
+external-endpoints:
+  - name: disk-space
+    group: server
+    token: "${STATUS_TOKEN}"
+    heartbeat:
+      interval: 30m
+
+  - name: nightly-backup
+    group: server
+    token: "${STATUS_TOKEN}"
+    heartbeat:
+      interval: 30m
+
+  - name: test-job
+    group: sandbox
+    token: "${STATUS_TOKEN}"
+    heartbeat:
+      interval: 5m

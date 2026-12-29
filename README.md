@@ -10,10 +10,15 @@ How the server is worked on and run, and how its data is handled, is in
 
     host/playbook.yml     the server's own settings (Ansible): firewall, key
                           login, updates, time zone, Tailscale installed,
-                          Docker installed, the three Compose projects
+                          Docker installed, the Compose projects, and the
+                          server's side of the status page
+    host/status-collect.sh
+                          the job that passes results to the status page
     compose-projects/<Compose project>/
                           a Compose project is a type of work, treated as
-                          its own server: personal, work and sandbox
+                          its own server: personal, work and sandbox.
+                          A fourth, infrastructure, holds what several use
+                          cases need: the status page
     compose-projects/<Compose project>/<service>/compose.yml
                           one folder per service, one Compose file in it
     compose-projects/<Compose project>/compose.yml
@@ -24,10 +29,13 @@ How the server is worked on and run, and how its data is handled, is in
     service.sh            create, start, stop and remove a service
     check.sh              proves the Compose projects are kept apart, that a
                           service can be created, used and removed cleanly,
-                          and that the backup works
+                          that the backup works, and that the status page
+                          is on its one address and shows a job's report
     bootstrap.sh          the first commands on a new box
     nas/pull.sh           a copy of the script the NAS runs each night to pull
                           this server's data to itself (see Backup)
+    nas/watch.sh          a copy of the script the NAS runs to notice if this
+                          server goes quiet (see The status page)
 
 Data is not here. Each service's data is on the server at
 /srv/data/<Compose project>/<service>, kept when the service is removed unless you ask
@@ -54,7 +62,7 @@ apply.sh, commit.
   from the server.
 - Its data lives outside it, in /srv/data/<Compose project>/<service>.
 - Each Compose project has its own private network (personal-net, work-net,
-  sandbox-net). Services in one Compose project can reach each other by
+  sandbox-net, infrastructure-net). Services in one Compose project can reach each other by
   name; services in different Compose projects cannot reach each other.
 - A service only sees the data folders its Compose file gives it.
 - Docker publishes ports on 127.0.0.1 only unless a Compose file says
@@ -81,6 +89,10 @@ machines: everything shares one operating system.
   repository on GitHub under Settings, Deploy keys.
 - Passwords for services: re-entered from Bitwarden into each service's
   .env file.
+- On the NAS, in its admin page: a second scheduled task, run as root every
+  15 minutes, holding nas/watch.sh, set to send its run details by email
+  only when the script ends abnormally. The NAS's own email notification
+  needs a mail account signed in on it.
 - On the NAS, in its admin page (only if the NAS itself is replaced or
   reset): the shared folder ServerBackup, administrators only; NFS switched
   on, with a read-only rule on that folder for 192.168.20.5 (squash set to No mapping, so root here can read every copy;
@@ -91,6 +103,36 @@ machines: everything shares one operating system.
 - After this server is rebuilt its own identity changes: put the new line
   from /etc/ssh/ssh_host_ed25519_key.pub into the NAS task (the line that
   starts `echo "$SERVER ssh-ed25519`) and into nas/pull.sh.
+
+## The status page
+
+One page that shows the state of every check: http://<this server's Tailscale
+name or address>:8100, from Matthew's own devices only. It is the service
+`status` in the infrastructure Compose project. Gatus is the engine.
+
+- The checks are one file: compose-projects/infrastructure/status/config.yaml.
+  One entry is one check. After a change: `./service.sh up infrastructure status`.
+- A job reports by writing a file in its own data folder,
+  /srv/data/<Compose project>/<service>/report/<name>. First line: ok or
+  failed. The lines after say what it ran on. The job needs no network.
+- Every minute the server itself (host/status-collect.sh, run by a timer)
+  passes each new report to the page. A job that has not reported for longer
+  than its entry allows shows as late. Every ten minutes the same job runs
+  the server's own checks: disk space, and the age of the newest backup copy.
+  The page looks at one thing for itself: that remote login answers.
+- No Compose project can reach the page, and the page cannot reach into
+  them. The page is published on the Tailscale address only.
+- The page cannot say that the server itself is down. The NAS does: every 15
+  minutes it reads a time stamp this server writes each minute, through the
+  login the nightly pull already uses, and emails once if the stamp has gone
+  stale (nas/watch.sh).
+- The page's token and address are in /etc/vgt-1/status.env, made by
+  apply.sh. Not a password of Matthew's, and not in Bitwarden: a new one is
+  made on a rebuild.
+
+Limits: a failure is seen when the page is next looked at. Nothing reaches
+Matthew if the house loses power or its internet. The page's history is on
+the server only and can be remade.
 
 ## Backup
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # A Compose project is a type of work: personal, work or sandbox. Each has its
 # own private network and its own services, kept apart from the others.
+# A fourth, infrastructure, holds what several use cases need and none owns.
 # A service is one folder inside it:
 #   compose-projects/<Compose project>/<service>/compose.yml
 # In that file the service has the same name as its folder.
@@ -9,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 act="${1:-}"; proj="${2:-}"; svc="${3:-}"; opt="${4:-}"
 usage="Usage: ./service.sh new|up|down|remove <Compose project> <service> [--data]"
-case "$proj" in personal|work|sandbox) ;; *) echo "The Compose project must be personal, work or sandbox"; echo "$usage"; exit 1;; esac
+case "$proj" in personal|work|sandbox|infrastructure) ;; *) echo "The Compose project must be personal, work, sandbox or infrastructure"; echo "$usage"; exit 1;; esac
 dir="compose-projects/$proj"; file="$dir/compose.yml"
 docker_() { if docker info >/dev/null 2>&1; then docker "$@"; else sudo docker "$@"; fi; }
 

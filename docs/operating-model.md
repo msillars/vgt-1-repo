@@ -8,7 +8,7 @@ How this server is worked on and run. The position at 29 December 2026. The reas
 
 An always-on server of Matthew's own. It runs jobs on data, usually his or a source he wants to compute on, with nobody sitting there, and shows him the result from anywhere.
 
-**Work is organised by Compose project.** A Compose project is a type of work. There are three now: personal, work and sandbox. More may be added. Each is treated as its own server for one area of work. A service is a component inside it.
+**Work is organised by Compose project.** A Compose project is a type of work. There are three now: personal, work and sandbox. More may be added. Each is treated as its own server for one area of work. A service is a component inside it. A fourth Compose project, infrastructure, holds what several use cases need and none of them owns.
 
 **Data is described by type and by kind.** Type is what the file is. Kind is how much care it needs: public, private, sensitive or commercial, with private as the default. The handling for each is on the page [Data](data.md).
 
@@ -51,12 +51,21 @@ A role is what must be done, not who does it.
 4. It is live and used before the next one starts.
 5. A review follows. A part is shared only when a second use case needs it.
 
+### Adding infrastructure
+
+1. Infrastructure is what several use cases need and none of them owns. It lives in the infrastructure Compose project, or at the level of the server.
+2. It is added when a use case or a standing rule needs it, not ahead of the need.
+3. The plan and what counts as proven are agreed first.
+4. A Compose project is given one narrow piece of it. Any path between a Compose project and infrastructure is a setting about access, shown to the Owner as a choice.
+5. It is built by "Changing the setup".
+6. It is recorded on the page [What lives where](what-lives-where.md). It does not get a use case page.
+
 ### Running unattended
 
 1. A job has one home and its own identity. It touches only what the data rules give it.
 2. A job never changes what cannot be remade. Anything that would move or delete it comes to the Owner as a proposal.
 3. A result says what it ran on, and running it twice gives the same answer.
-4. Silence is not success. A job reports that it ran, and the Owner hears when one fails. *Not yet built: a status page.*
+4. Silence is not success. A job reports that it ran. A job that failed or has gone quiet is shown on the status page, and the NAS emails the Owner if the server itself goes quiet. *The status page is not live until the Operator has applied it and run the acceptance test.*
 
 ### Standing rules
 
@@ -68,6 +77,7 @@ A role is what must be done, not who does it.
 
 - **One owner, many users.** Only the Owner logs in to the server or changes it. A User is given one service and nothing else.
 - **Compose projects cannot reach each other.** A crossing is one named, read-only function, and none exists until a second use case needs it.
+- **Infrastructure is out of reach.** No Compose project can reach the infrastructure Compose project, and it cannot reach into them. A job reports by writing a file in its own data folder, and the server passes it on.
 - **Sandbox only ever gets made-up data.**
 - **One way in.** The Owner's own devices reach it privately. Nothing is public unless the Owner opens one service on purpose.
 - **How data is handled** is on the page [Data](data.md). Each place and its one job is on the page [What lives where](what-lives-where.md).

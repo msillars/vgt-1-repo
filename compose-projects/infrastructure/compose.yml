@@ -1,0 +1,9 @@
+# The infrastructure Compose project: every service folder beside this file, joined into one.
+# Written by service.sh. Do not edit by hand.
+name: infrastructure
+include:
+  - status/compose.yml
+networks:
+  default:
+    name: infrastructure-net
+    external: true

@@ -6,12 +6,16 @@ The terms used for the server. One word for one thing. The position at 29 Decemb
 
 | Term | What it means | Standard name | Not |
 |---|---|---|---|
-| **Compose project** | A type of work, treated as its own server. Three now: personal, work, sandbox | Compose project | Area |
+| **Compose project** | A type of work, treated as its own server. Three now: personal, work, sandbox. A fourth holds infrastructure | Compose project | Area |
+| **Infrastructure** | What several use cases need and none of them owns. Also the name of the Compose project that holds it | Platform services; shared services | Use case, for something every use case needs |
 | **Service** | A component inside a Compose project. One folder, one file | Service | Compose project, for a single service |
 | **Use case** | Something the server does for Matthew, once it names its data, function and view. Until then it is an idea | Use case | Use |
 | **Data, function, view** | The three parts of every use case: what it runs on, what runs, what he looks at | | |
 | **Type** | What a file is: Photo-RAW, database, Markdown | File type | |
 | **Kind** | How much care data needs: public, private, sensitive or commercial | Data classification | Personal, which is a Compose project |
+| **Check** | One thing whose state is worth knowing, with how often it is expected and its last result | Check; health check | |
+| **Report** | The file a job writes each time it runs, to say that it ran or that it failed | Heartbeat | |
+| **Status page** | The one page that shows the state of every check | Status page | |
 | **Operating model** | How the server is worked on and run | Operating model | Manual; playbook, which is the server's settings file |
 | **The setup** | The files in the repository that make the server | Configuration; infrastructure as code | |
 | **Apply** | Make the server match the files: `./apply.sh`. The Operator runs it, because it needs his password | Apply | |

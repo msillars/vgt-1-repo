@@ -7,7 +7,7 @@ Each place, and its one job. The position at 29 December 2026.
 | Place | Its one job |
 |---|---|
 | Server (vgt-1) | Compute: runs jobs and shows views |
-| NAS | Keeps what is bulky or cannot be remade, and the server's nightly backup |
+| NAS | Keeps what is bulky or cannot be remade, and the server's nightly backup. Emails Matthew if the server goes quiet |
 | Mac | Where Matthew works. Master of the work record for now |
 | Google Drive | The copy away from home |
 | GitHub | The server's setup. No data, no passwords |
@@ -15,7 +15,9 @@ Each place, and its one job. The position at 29 December 2026.
 
 ## On the server now
 
-- Three Compose projects: personal, work and sandbox. Each holds one test service.
+- Three Compose projects for work: personal, work and sandbox. Each holds one test service, and sandbox holds a test job.
+- A fourth Compose project, infrastructure, for what several use cases need. It holds the status page.
+- The status page: one page that shows the state of every check. Its checks are one file in the repository. A job that runs every minute on the server itself passes results to it.
 - A read-only link to the server's backup copies on the NAS.
 - A nightly backup, pulled by the NAS at 3am. First ran by itself on 29 Dec 2026.
-- No service is published. The server answers remote login only, from the home network and from Matthew's own devices away from home.
+- One service is published, the status page, on the server's Tailscale address only, so only Matthew's own devices can open it. Otherwise the server answers remote login only, from the home network and from his own devices away from home.

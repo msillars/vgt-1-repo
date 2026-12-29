@@ -38,3 +38,4 @@ What is known now, kept by hand. A row is added when a use case brings a new dat
 | Passwords | | Sensitive | Bitwarden |
 | The server's backup copies | Copy of the server's data | As the original | NAS |
 | Test pages | Made-up | Public | Server |
+| Status: each check's results and history | Database | Private | Server. Can be remade |

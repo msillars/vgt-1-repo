@@ -1,0 +1,18 @@
+# The status page: one page that shows the state of every check.
+# Gatus is the engine. Its checks are in config.yaml, beside this file.
+# The page is published on one address only (STATUS_ADDRESS, written by
+# apply.sh: the server's Tailscale address), so only Matthew's own devices
+# can open it. Nothing in another Compose project can reach it.
+services:
+  status:
+    image: ghcr.io/twin/gatus:stable
+    environment:
+      STATUS_TOKEN: ${STATUS_TOKEN}
+    volumes:
+      - ./config.yaml:/config/config.yaml:ro
+      - /srv/data/infrastructure/status:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${STATUS_ADDRESS:-127.0.0.1}:8100:8080"
+    restart: unless-stopped

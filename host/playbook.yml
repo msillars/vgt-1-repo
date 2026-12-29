@@ -4,7 +4,9 @@
   connection: local
   become: true
   vars:
-    compose_projects: [personal, work, sandbox]
+    # personal, work and sandbox are types of work. infrastructure holds what
+    # several use cases need and none owns (docs/operating-model.md).
+    compose_projects: [personal, work, sandbox, infrastructure]
     login_user: matthew
     # The NAS's public key for its pull login (README.md, "Backup"). Not a secret.
     nas_pull_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM6+uIaxEsnl2bjzHLv9QBz5U8b1wJUtHyJNV2FGZAK8 nas-pull@Photos"
@@ -28,7 +30,7 @@
 
     - name: Base packages
       ansible.builtin.apt:
-        name: [git, ufw, unattended-upgrades]
+        name: [git, ufw, unattended-upgrades, curl]
         state: present
 
     - name: Security updates install themselves
@@ -278,6 +280,105 @@
       ignore_errors: "{{ ansible_check_mode }}"
       ansible.builtin.systemd:
         name: mnt-nas-serverbackup.automount
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    # ---- the status page ---------------------------------------------------
+    # The page is a service in the infrastructure Compose project
+    # (compose-projects/infrastructure/status). These are the parts of it that
+    # sit at the level of the server: the one address it is published on, and
+    # the job that passes results to it. README.md, "The status page".
+    - name: Folder for the server's own settings
+      ansible.builtin.file:
+        path: /etc/vgt-1
+        state: directory
+        mode: "0755"
+
+    - name: A token for passing results to the status page (made once, kept here only)
+      ansible.builtin.shell: 'umask 077; echo "STATUS_TOKEN=$(openssl rand -hex 24)" > /etc/vgt-1/status.env'
+      args:
+        creates: /etc/vgt-1/status.env
+
+    - name: This server's Tailscale address
+      ansible.builtin.command: tailscale ip -4
+      register: tailscale_ip
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    # Until this server has joined Tailscale the page is on this machine only.
+    - name: The status page is published on the Tailscale address only
+      ignore_errors: "{{ ansible_check_mode }}"
+      ansible.builtin.lineinfile:
+        path: /etc/vgt-1/status.env
+        regexp: "^STATUS_ADDRESS="
+        line: "STATUS_ADDRESS={{ (tailscale_ip.stdout_lines | default([]) | first | default('127.0.0.1')) if (tailscale_ip.rc | default(1)) == 0 else '127.0.0.1' }}"
+
+    # Tailscale may come up after Docker when the server starts. This lets
+    # Docker hold the address for the page before Tailscale has it.
+    - name: A service may be published on an address that is not up yet
+      ansible.posix.sysctl:
+        name: net.ipv4.ip_nonlocal_bind
+        value: "1"
+        sysctl_file: /etc/sysctl.d/60-vgt-1.conf
+
+    - name: The infrastructure Compose project reads those settings
+      ansible.builtin.file:
+        src: /etc/vgt-1/status.env
+        dest: "{{ playbook_dir }}/../compose-projects/infrastructure/.env"
+        state: link
+        force: true
+        follow: false
+
+    - name: Data folder for the status page
+      ansible.builtin.file:
+        path: /srv/data/infrastructure/status
+        state: directory
+        owner: "{{ login_user }}"
+        group: "{{ login_user }}"
+        mode: "0750"
+
+    - name: The job that passes results to the status page
+      ansible.builtin.copy:
+        src: status-collect.sh
+        dest: /usr/local/sbin/status-collect
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: That job, as something the server can run
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/status-collect.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Pass results to the status page
+          After=docker.service
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/sbin/status-collect
+
+    - name: That job runs every minute
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/status-collect.timer
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Pass results to the status page every minute
+
+          [Timer]
+          OnCalendar=minutely
+          AccuracySec=5s
+
+          [Install]
+          WantedBy=timers.target
+
+    - name: The every-minute run is switched on
+      ignore_errors: "{{ ansible_check_mode }}"
+      ansible.builtin.systemd:
+        name: status-collect.timer
         enabled: true
         state: started
         daemon_reload: true

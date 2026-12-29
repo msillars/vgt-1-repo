@@ -3,6 +3,7 @@
 name: sandbox
 include:
   - hello/compose.yml
+  - job/compose.yml
 networks:
   default:
     name: sandbox-net
