@@ -94,7 +94,8 @@ done
 systemctl is-active -q status-collect.timer && ok "results are passed to the status page every minute" || bad "results are passed to the status page every minute"
 R=/srv/data/sandbox/job/report; mkdir -p $R
 docker pause sandbox-job-1 >/dev/null 2>&1
-printf 'failed\nThe acceptance test wrote this\n' > $R/test-job; /usr/local/sbin/status-collect all >/dev/null 2>&1; sleep 1
+printf 'failed\nThe acceptance test wrote this\n' > $R/test-job; /usr/local/sbin/status-collect all >/dev/null 2>&1
+sleep 12   # the page holds its last answer for ten seconds, longer than that if it is open in a browser
 [ "$(shown sandbox test-job)" = false ] && ok "a job's report that it failed shows as failed" || bad "a job's report that it failed shows as failed"
 sleep 1; printf 'ok\nThe acceptance test wrote this\n' > $R/test-job; /usr/local/sbin/status-collect >/dev/null 2>&1; sleep 12   # the page holds its last answer for ten seconds
 [ "$(shown sandbox test-job)" = true ] && ok "a job's report that it ran shows as ran" || bad "a job's report that it ran shows as ran"
