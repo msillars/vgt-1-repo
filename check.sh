@@ -93,7 +93,8 @@ sleep 1; printf 'ok\nThe acceptance test wrote this\n' > $R/test-job; /usr/local
 [ "$(shown sandbox test-job)" = true ] && ok "a job's report that it ran shows as ran" || bad "a job's report that it ran shows as ran"
 docker unpause sandbox-job-1 >/dev/null 2>&1
 [ "$(shown server disk-space)" = true ] && ok "the server's disk space is on the status page" || bad "the server's disk space is on the status page"
-[ "$(shown server remote-login)" = true ] && ok "the status page sees that remote login answers" || bad "the status page sees that remote login answers"
+[ "$(shown server internet)" = true ] && ok "the status page sees the internet connection" || bad "the status page sees the internet connection"
+docker inspect -f '{{json .HostConfig.ExtraHosts}}' infrastructure-status-1 2>/dev/null | grep -q host && bad "the status page is not pointed at the server itself" || ok "the status page is not pointed at the server itself"
 [ -n "$(shown server nightly-backup)" ] && ok "the nightly backup's check is on the status page" || bad "the nightly backup's check is on the status page"
 a=$(cat /srv/data/infrastructure/status/alive 2>/dev/null || echo 0)
 [ $(( $(date +%s) - a )) -lt 120 ] && ok "the time stamp the NAS reads is fresh" || bad "the time stamp the NAS reads is fresh"

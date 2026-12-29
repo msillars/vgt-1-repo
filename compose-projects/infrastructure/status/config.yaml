@@ -3,14 +3,17 @@
 # To add a check for a job: add an entry here, and have the job write a file
 #   /srv/data/<Compose project>/<service>/report/<name>
 # each time it runs. First line: ok or failed. The lines after say what it
-# ran on. Then: ./service.sh up infrastructure status
+# ran on. The page sees a change to this file within a minute. Nothing is
+# restarted.
 #
 #   name      the file's name: lower case letters, digits and dashes
 #   group     the job's Compose project
 #   interval  how often it should report. Later than this, it shows as late.
 #
 # The group "server" is checked by the server itself (host/status-collect.sh),
-# except remote-login, which the page looks at for itself every five minutes.
+# except internet, which the page looks at for itself every five minutes: it
+# connects outward to a public address. The page connects to nothing on this
+# server or in any Compose project.
 storage:
   type: sqlite
   path: /data/status.db
@@ -20,9 +23,9 @@ ui:
   header: Home server status
 
 endpoints:
-  - name: remote-login
+  - name: internet
     group: server
-    url: "tcp://host.docker.internal:22"
+    url: "tcp://1.1.1.1:443"
     interval: 5m
     conditions:
       - "[CONNECTED] == true"

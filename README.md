@@ -111,7 +111,8 @@ name or address>:8100, from Matthew's own devices only. It is the service
 `status` in the infrastructure Compose project. Gatus is the engine.
 
 - The checks are one file: compose-projects/infrastructure/status/config.yaml.
-  One entry is one check. After a change: `./service.sh up infrastructure status`.
+  One entry is one check. The page sees a change within a minute; nothing
+  is restarted.
 - A job reports by writing a file in its own data folder,
   /srv/data/<Compose project>/<service>/report/<name>. First line: ok or
   failed. The lines after say what it ran on. The job needs no network.
@@ -119,7 +120,8 @@ name or address>:8100, from Matthew's own devices only. It is the service
   passes each new report to the page. A job that has not reported for longer
   than its entry allows shows as late. Every ten minutes the same job runs
   the server's own checks: disk space, and the age of the newest backup copy.
-  The page looks at one thing for itself: that remote login answers.
+  The page looks at one thing for itself: the house's internet connection.
+  It connects to nothing on this server.
 - No Compose project can reach the page, and the page cannot reach into
   them. The page is published on the Tailscale address only.
 - The page cannot say that the server itself is down. The NAS does: every 15

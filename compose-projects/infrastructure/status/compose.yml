@@ -9,10 +9,9 @@ services:
     environment:
       STATUS_TOKEN: ${STATUS_TOKEN}
     volumes:
-      - ./config.yaml:/config/config.yaml:ro
+      # The folder, not the file, so a change to config.yaml is seen without a restart.
+      - .:/config:ro
       - /srv/data/infrastructure/status:/data
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     ports:
       - "${STATUS_ADDRESS:-127.0.0.1}:8100:8080"
     restart: unless-stopped
