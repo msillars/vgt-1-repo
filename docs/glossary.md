@@ -17,7 +17,9 @@ The terms used for the server. One word for one thing. The position at 29 Decemb
 | **Report** | The file a job writes each time it runs, to say that it ran or that it failed | Heartbeat | |
 | **Web server** | The one way in to everything Matthew looks at. It passes each request to the right view | Reverse proxy | Gateway, which is for functions |
 | **View** | What Matthew looks at: a page a service shows | | |
-| **NAS connector** | The list of NAS folders the server reads, each read-only, and the one line that gives a folder to a service | Read-only network mount | |
+| **NAS connector** | The list of NAS folders the server reaches, each read-only, and the one line that gives a folder to a service. The inbox is the one entry the Operator can write to | Read-only network mount | |
+| **Inbox** | The one NAS folder the Operator can write to from the server. Files wait there until Matthew moves them into Photos on the NAS | Staging folder; landing zone | |
+| **Catalogue** | The de-dupe use case's database: every file seen, its fingerprint, and the place it was seen | File catalogue; checksum manifest | |
 | **Status page** | The one page that shows the state of every check | Status page | |
 | **Operating model** | How the server is worked on and run | Operating model | Manual; playbook, which is the server's settings file |
 | **The setup** | The files in the repository that make the server | Configuration; infrastructure as code | |

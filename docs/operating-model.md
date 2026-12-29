@@ -80,6 +80,7 @@ A role is what must be done, not who does it.
 - **Infrastructure is out of reach.** No Compose project can reach the infrastructure Compose project, and it cannot reach into them. A job reports by writing a file in its own data folder, and the server passes it on.
 - **Sandbox only ever gets made-up data.**
 - **One way in.** The Owner's own devices reach it privately. Everything he looks at is reached through the web server. Nothing is public unless the Owner opens one service on purpose.
+- **The server reads the NAS and does not change it.** Each NAS folder it reaches is named in the files and is read-only. The one exception is the inbox: the Operator can write to it, and no service can (29 Dec 2026, changing the rule of 28 Dec 2026 that the server never writes to the NAS).
 - **How data is handled** is on the page [Data](data.md). Each place and its one job is on the page [What lives where](what-lives-where.md).
 
 ## 5. How this model is kept

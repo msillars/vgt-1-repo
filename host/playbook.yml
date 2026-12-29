@@ -10,7 +10,9 @@
     login_user: matthew
     # The NAS's public key for its pull login (README.md, "Backup"). Not a secret.
     # The NAS, and each folder on it that this server reads. One entry is one
-    # folder, read-only, at /mnt/nas/<name>. On the NAS the folder also needs
+    # folder, read-only, at /mnt/nas/<name>. An entry marked write: true is
+    # the exception: it is at /mnt/naswrite/<name>, which only root can reach,
+    # so the Operator can write to it and no other login can. On the NAS the folder also needs
     # a read-only rule for this server's address (README.md, "The NAS
     # connector"). name: lower case letters and digits only.
     nas_address: 192.168.20.2
@@ -18,6 +20,16 @@
       - name: serverbackup
         share: /volume1/ServerBackup
         holds: The NAS's dated copies of this server's data
+      - name: photos
+        share: /volume1/homes/matthew/Photos
+        holds: The Photos folder, the one source of truth
+      - name: dedupescans
+        share: /volume1/homes/matthew/Photo_Management/DeDupe
+        holds: The earlier de-dupe scans and their lists
+      - name: photosinbox
+        share: /volume1/PhotosInbox
+        holds: The inbox for files on their way into Photos
+        write: true
     nas_pull_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM6+uIaxEsnl2bjzHLv9QBz5U8b1wJUtHyJNV2FGZAK8 nas-pull@Photos"
 
   handlers:
@@ -266,32 +278,40 @@
     # A service is given one of these by one line in its Compose file:
     #   - /mnt/nas/<name>:/nas/<name>:ro
     # A service not given it cannot see it. README.md, "The NAS connector".
-    - name: A read-only link to each NAS folder
+    - name: The folder that holds the links the Operator can write to, root only
+      ansible.builtin.file:
+        path: /mnt/naswrite
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: A link to each NAS folder, read-only unless its entry says write
       ansible.builtin.copy:
-        dest: "/etc/systemd/system/mnt-nas-{{ item.name }}.mount"
+        dest: "/etc/systemd/system/mnt-{{ 'naswrite' if item.write | default(false) else 'nas' }}-{{ item.name }}.mount"
         mode: "0644"
         content: |
           [Unit]
-          Description={{ item.holds }} (read-only)
+          Description={{ item.holds }} ({{ 'the Operator can write' if item.write | default(false) else 'read-only' }})
 
           [Mount]
           What={{ nas_address }}:{{ item.share }}
-          Where=/mnt/nas/{{ item.name }}
+          Where=/mnt/{{ 'naswrite' if item.write | default(false) else 'nas' }}/{{ item.name }}
           Type=nfs
-          Options=ro,soft,timeo=50,retrans=2,nosuid,nodev,noexec
+          Options={{ 'rw' if item.write | default(false) else 'ro' }},soft,timeo=50,retrans=2,nosuid,nodev,noexec
           TimeoutSec=20
       loop: "{{ nas_folders }}"
 
     - name: Each link opens when it is read, so the server starts without the NAS
       ansible.builtin.copy:
-        dest: "/etc/systemd/system/mnt-nas-{{ item.name }}.automount"
+        dest: "/etc/systemd/system/mnt-{{ 'naswrite' if item.write | default(false) else 'nas' }}-{{ item.name }}.automount"
         mode: "0644"
         content: |
           [Unit]
           Description=Open the NAS folder {{ item.name }} when it is read
 
           [Automount]
-          Where=/mnt/nas/{{ item.name }}
+          Where=/mnt/{{ 'naswrite' if item.write | default(false) else 'nas' }}/{{ item.name }}
           TimeoutIdleSec=600
 
           [Install]
@@ -301,7 +321,7 @@
     - name: Each link is switched on
       ignore_errors: "{{ ansible_check_mode }}"
       ansible.builtin.systemd:
-        name: "mnt-nas-{{ item.name }}.automount"
+        name: "mnt-{{ 'naswrite' if item.write | default(false) else 'nas' }}-{{ item.name }}.automount"
         enabled: true
         state: started
         daemon_reload: true

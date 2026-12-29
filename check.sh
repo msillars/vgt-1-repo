@@ -79,6 +79,31 @@ else
   [ -z "$(docker run --rm busybox:stable ls /nas /mnt/nas 2>/dev/null)" ] && ok "a service not given a NAS folder cannot see it" || bad "a service not given a NAS folder cannot see it"
 fi
 
+# The Photos folder and the inbox (docs/de-dupe.md).
+P=/mnt/nas/photos
+if ! timeout 30 ls $P >/dev/null 2>&1; then
+  echo "SKIP  the Photos folder cannot be read from here (no NAS, or its rule is not set)"
+else
+  [ -n "$(docker run --rm -v $P:/nas/photos:ro busybox:stable ls /nas/photos 2>/dev/null | head -1)" ] && ok "a service given the Photos folder can read it" || bad "a service given the Photos folder can read it"
+  docker run --rm -v $P:/nas/photos:ro busybox:stable touch /nas/photos/write-test 2>/dev/null; touch $P/write-test 2>/dev/null
+  [ -e $P/write-test ] && bad "nothing on this server can write to the Photos folder" || ok "nothing on this server can write to the Photos folder"
+  rm -f $P/write-test 2>/dev/null
+fi
+I=/mnt/naswrite/photosinbox
+if ! timeout 30 ls $I >/dev/null 2>&1; then
+  echo "SKIP  the inbox cannot be reached from here (no NAS, or its rule is not set)"
+else
+  t=$I/.acceptance-test-$$
+  touch $t 2>/dev/null; [ -e $t ] && ok "the Operator can write to the inbox" || bad "the Operator can write to the inbox"
+  rm -f $t 2>/dev/null; [ -e $t ] && bad "the test file is gone from the inbox" || ok "the test file is gone from the inbox"
+  runuser -u nobody -- ls $I >/dev/null 2>&1 && bad "the inbox is out of reach without sudo" || ok "the inbox is out of reach without sudo"
+  docker run --rm -v $I:/nas/inbox:ro busybox:stable touch /nas/inbox/write-test 2>/dev/null
+  [ -e $I/write-test ] && bad "a service given the inbox cannot write to it" || ok "a service given the inbox cannot write to it"
+  rm -f $I/write-test 2>/dev/null
+fi
+rw=$(findmnt -t nfs,nfs4 -n -o TARGET,OPTIONS 2>/dev/null | awk '$2 ~ /(^|,)rw(,|$)/ && $1 !~ /^\/mnt\/naswrite\// {print $1}' | tr '\n' ' ')
+[ -z "$rw" ] && ok "no NAS folder but the inbox is linked for writing" || bad "no NAS folder but the inbox is linked for writing (found: $rw)"
+
 echo "--- 4. The status page"
 . /etc/vgt-1/status.env 2>/dev/null
 . /etc/vgt-1/web.env 2>/dev/null

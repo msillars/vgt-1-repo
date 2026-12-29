@@ -25,7 +25,7 @@ Four steps. Each can be stopped and run again, and running it twice gives the sa
 
 1. Read a place. Fingerprint every file and record it. Every file that could not be read is named. A file is not read again when its path and size match an earlier row and it has not been modified since that row was made.
 2. Compare a drive with the NAS. Every file on the drive goes in one of three lists: on the NAS, not on the NAS, could not be read. It refuses to compare when the read of the NAS is not complete.
-3. Write the list of files to bring in. This is a proposal. The Operator runs the copy into the inbox folder on the NAS, and the service checks each fingerprint after it lands. The Owner moves the files from the inbox into Photos.
+3. Write the list of files to bring in. This is a proposal. The Operator runs the copy into the inbox on the NAS. The service is given the inbox read-only and checks each fingerprint after it lands. The Owner moves the files from the inbox into Photos.
 4. Bring the catalogue up to date after files are added, moved or removed, without reading unchanged files again.
 
 What it may see: the Photos folder and the drives it is given, all read-only, and its own data folder. It changes no photo. Reading the NAS runs unattended and reports to the status page.
@@ -40,7 +40,7 @@ One page, through the web server, from Matthew's own devices: what each place ho
 
 The photos Compose project. The service is de-dupe.
 
-It needs, from infrastructure: the Photos folder as an entry in the NAS connector, read-only; the dock drives opened read-only from the files, not by hand; an inbox folder on the NAS that the server can write to and nothing else (Matthew chose this on 29 Dec 2026, for now). The inbox changes the rule of 28 Dec 2026 that the server never writes to the NAS; the README and the operating model are changed when it is built.
+It needs, from infrastructure: the Photos folder as an entry in the NAS connector, read-only; the dock drives opened read-only from the files, not by hand; an inbox folder on the NAS that the server can write to and nothing else (Matthew chose this on 29 Dec 2026, for now). The inbox changes the rule of 28 Dec 2026 that the server never writes to the NAS: no service writes to it, and the Operator can write to the inbox only.
 
 ## Proven when
 
@@ -59,6 +59,6 @@ Agreed 29 Dec 2026, before it was built.
 
 ## Where it stands
 
-Agreed, 29 Dec 2026. The photos Compose project is in the files with a test service. Not built yet: the NAS connector entries, the drives, the service.
+Agreed, 29 Dec 2026. The photos Compose project is in the files with a test service. The NAS connector holds the Photos folder, the earlier scans and the inbox. Not built yet: the drives, the service.
 
 What it lifts from the earlier work (Projects/DeDupe in the workspace, and Photo_Management/DeDupe on the NAS): the scanner that made the RAW list (dedupe_v4.py), the duplicates page checked against what is still on disk (generate_current_dashboard_v2.py), the page of files not on the NAS (generate_report.py), and the two scripts that bring a list up to date without reading the photos again (sync_database.py, track_deletions_v2.py). Not lifted as it is: scan_missing.py, which compared against the RAW list only, so its January 2026 result is wrong for every JPG, PNG and TIF.

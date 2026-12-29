@@ -122,6 +122,11 @@ machines: everything shares one operating system.
   first run makes the NAS's key and writes the public half to
   ServerBackup/vgt-1/nas_pull.pub, which goes in host/playbook.yml as
   nas_pull_key.
+- On the NAS, in its admin page (only if the NAS itself is replaced or
+  reset): for the shared folder homes, a read-only NFS rule for
+  192.168.20.5, squash set to No mapping, with access to mounted subfolders
+  allowed. A shared folder PhotosInbox, with a read and write NFS rule for
+  192.168.20.5, squash set to Map all users to admin.
 - After this server is rebuilt its own identity changes: put the new line
   from /etc/ssh/ssh_host_ed25519_key.pub into the NAS task (the line that
   starts `echo "$SERVER ssh-ed25519`) and into nas/pull.sh.
@@ -180,15 +185,16 @@ host/Caddyfile, put in place by apply.sh.
 
 ## The NAS connector
 
-How a service reads a folder on the NAS in place. The rule (28 Dec 2026):
-read-only, limited to this server's address, one folder at a time, each
-named here. This server never writes to the NAS and has no account on it.
+How this server reaches folders on the NAS. The rule (28 Dec 2026, changed
+29 Dec 2026): each folder is named here, one at a time, and is read-only.
+This server has no account on the NAS. No service writes to the NAS. The
+one exception is the inbox, which the Operator can write to.
 
 - The folders are a list at the top of host/playbook.yml, nas_folders. One
   entry is one folder, read-only, at /mnt/nas/<name>. Then ./apply.sh.
-- On the NAS, in its admin page, the shared folder also needs a read-only
-  rule (NFS) for this server's address, 192.168.20.5. That is a setting
-  about access, so Matthew sets it.
+- On the NAS, in its admin page, the shared folder also needs a rule (NFS)
+  for this server's address, 192.168.20.5. That is a setting about access,
+  so Matthew sets it.
 - A service is given a folder by one line in its compose.yml, under volumes:
       - /mnt/nas/<name>:/nas/<name>:ro
   A service not given it cannot see it.
@@ -196,8 +202,24 @@ named here. This server never writes to the NAS and has no account on it.
   off. A service given a folder will not start while the NAS is off: it
   fails after about 20 seconds, it does not hang. It has to be started
   again once the NAS is back.
-- The list holds one folder now: serverbackup, the NAS's copies of this
-  server's data (see Backup).
+- The list holds four folders now:
+  - serverbackup: the NAS's copies of this server's data (see Backup).
+  - photos: the Photos folder, inside Matthew's home folder on the NAS.
+  - dedupescans: the earlier de-dupe scans, also in his home folder.
+  - photosinbox: the inbox (below).
+- Photos and the scans sit inside the NAS's shared folder homes, and the NAS
+  gives access by shared folder. So the NAS's rule covers all of homes,
+  read-only, and this list is what keeps the server to the two folders
+  named. Do not add another folder from homes without asking the Owner.
+
+The inbox. An entry marked write: true is linked at /mnt/naswrite/<name>,
+and /mnt/naswrite can be entered by root only. So the Operator, with sudo,
+can copy files in, and no other login can reach it. A service may be given
+it read-only, to check what has landed:
+      - /mnt/naswrite/photosinbox:/nas/photosinbox:ro
+The inbox is its own shared folder on the NAS, outside Photos, so nothing
+in it is in the source of truth, or synced anywhere, until Matthew moves it
+into Photos on the NAS.
 
 ## Backup
 
@@ -209,7 +231,7 @@ The setup is this repository. The data is backed up by the NAS, which pulls:
   shared between dates, so a copy only costs the space of what changed.
 - `nas-pull` has no password. Its one key can run one program, a read-only
   copy of /srv/data (rrsync), and nothing else.
-- This server holds no NAS login and never writes to the NAS, so nothing on
+- This server holds no NAS login and cannot write to that folder, so nothing on
   this server can change or erase the copies.
 - This server reads the copies at /mnt/nas/serverbackup, a read-only link
   (NFS) the NAS allows from this server's address only. It is the first
