@@ -102,6 +102,17 @@ def catalogue():
             found integer, done integer, trusted integer, kept integer, read_now integer,
             unreadable integer, gone integer, bytes_read integer, left_out text, reading text
         );
+        -- The last compare of each drive with the NAS, and the files it found not on the NAS.
+        create table if not exists compares (
+            place text primary key, compared text, nas_read text, place_read text,
+            on_nas integer, on_nas_bytes integer, not_on_nas integer, not_on_nas_bytes integer,
+            different integer, different_bytes integer, empty integer
+        );
+        create table if not exists not_on_nas (
+            place text not null, path text not null, size integer, hash text,
+            copies integer,            -- how many times this same file is on the drive
+            primary key (place, path)
+        );
     """)
     return c
 
@@ -348,7 +359,9 @@ def cmd_progress(c=None):
         print('Nothing has been read yet: sudo dedupe read nas')
     for r in rows:
         line = r['name'] + ': ' + (r['state'] or '')
-        if r['state'] == 'reading' and time.time() - when(r['updated']) > 120:
+        if r['state'] == 'reading' and r['found'] is None:
+            line = r['name'] + ': listing what is there, since ' + (r['started'] or '')
+        elif r['state'] == 'reading' and time.time() - when(r['updated']) > 120:
             line = r['name'] + ': was being read, and has gone quiet since ' + (r['updated'] or '')
         if r['state'] == 'finished':
             line += ' ' + (r['finished'] or '')
@@ -393,6 +406,86 @@ def cmd_status(c=None):
         cmd_progress(c)
 
 
+def size_text(b):
+    b = b or 0
+    for unit, d in (('TB', 1e12), ('GB', 1e9), ('MB', 1e6), ('KB', 1e3)):
+        if b >= d:
+            return format(b / d, ',.1f') + ' ' + unit
+    return n(b) + ' bytes'
+
+
+def cmd_compare(place):
+    # Sets a drive's list against the NAS list, by fingerprint (the matching of the earlier
+    # scripts). It reads the catalogue only: neither the NAS nor the drive is touched.
+    c = catalogue()
+    if place == 'nas':
+        sys.exit('STOPPED: a drive is compared with the NAS. Give the name of a drive: sudo dedupe compare <drive>')
+    done = {}
+    for name in ('nas', place):
+        r = c.execute('select state, finished from places where name=?', (name,)).fetchone()
+        if not r:
+            sys.exit('STOPPED: ' + name + ' has not been read yet. sudo dedupe read ' + name)
+        if r['state'] != 'finished':
+            sys.exit('STOPPED: the read of ' + name + ' has not finished (it is ' + (r['state'] or 'not known')
+                     + '). To see how far it has got: sudo dedupe progress')
+        done[name] = r['finished']
+    nas = set(r[0] for r in c.execute('select hash from files where place=? and present=1 and hash is not null', ('nas',)))
+    on = on_bytes = off = off_bytes = empty = 0
+    different = {}
+    rows = []
+    for r in c.execute('select path, size, hash from files where place=? and present=1 order by path', (place,)):
+        if r['hash'] is None:
+            empty += 1
+        elif r['hash'] in nas:
+            on += 1
+            on_bytes += r['size'] or 0
+        else:
+            off += 1
+            off_bytes += r['size'] or 0
+            different.setdefault(r['hash'], [r['size'] or 0, 0])[1] += 1
+            rows.append((place, r['path'], r['size'], r['hash']))
+    different_bytes = sum(v[0] for v in different.values())
+    with c:
+        c.execute('delete from not_on_nas where place=?', (place,))
+        c.executemany('insert into not_on_nas(place, path, size, hash, copies) values (?,?,?,?,?)',
+                      [row + (different[row[3]][1],) for row in rows])
+        c.execute('insert or replace into compares values (?,?,?,?,?,?,?,?,?,?,?)',
+                  (place, now(), done['nas'], done[place], on, on_bytes, off, off_bytes, len(different), different_bytes, empty))
+    print()
+    print(place + ' compared with the NAS')
+    print('  (the NAS as read ' + (done['nas'] or '') + '; ' + place + ' as read ' + (done[place] or '') + ')')
+    print()
+    print('    Already on the NAS'.ljust(30) + n(on).rjust(9) + ' files' + size_text(on_bytes).rjust(12))
+    print('    Not on the NAS'.ljust(30) + n(off).rjust(9) + ' files' + size_text(off_bytes).rjust(12))
+    print('      of those, different'.ljust(30) + n(len(different)).rjust(9) + ' files' + size_text(different_bytes).rjust(12))
+    print('    Empty, so not compared'.ljust(30) + n(empty).rjust(9) + ' files')
+    if off > len(different):
+        print('    (' + n(off - len(different)) + ' of the files not on the NAS are further copies of a file already counted)')
+    if off:
+        folders = {}
+        types = {}
+        for _, path, size, _ in rows:
+            parts = path.split('/')
+            f = '/'.join(parts[:min(2, len(parts) - 1)]) or '(the top of the drive)'
+            folders.setdefault(f, [0, 0])
+            folders[f][0] += 1
+            folders[f][1] += size or 0
+            t = os.path.splitext(path)[1].lower() or '(no ending)'
+            types[t] = types.get(t, 0) + 1
+        print()
+        print('  Not on the NAS, by folder, biggest first')
+        order = sorted(folders.items(), key=lambda kv: (-kv[1][1], kv[0]))
+        for f, (count, size) in order[:15]:
+            print('    ' + n(count).rjust(7) + ' files' + size_text(size).rjust(12) + '   ' + f)
+        if len(order) > 15:
+            print('    and ' + n(len(order) - 15) + ' more folders, ' + size_text(sum(v[1] for _, v in order[15:])) + ' between them')
+        print()
+        print('  By type: ' + ', '.join(n(v) + ' ' + k for k, v in sorted(types.items(), key=lambda kv: (-kv[1], kv[0]))[:10]))
+        print()
+        print('  The full list is kept in the catalogue.')
+    safe_copy(c)
+
+
 def safe_copy(c):
     # A copy the nightly backup can take safely, made with SQLite itself (README, Backup).
     d = os.path.join(DATA, 'backup')
@@ -414,9 +507,11 @@ if __name__ == '__main__':
         cmd_check_import()
     elif what == 'read' and len(sys.argv) > 2:
         cmd_read(sys.argv[2])
+    elif what == 'compare' and len(sys.argv) > 2:
+        cmd_compare(sys.argv[2])
     elif what == 'progress':
         cmd_progress()
     elif what == 'status':
         cmd_status()
     else:
-        sys.exit('Usage: dedupe import | check-import | read <place> | progress | status')
+        sys.exit('Usage: dedupe import | check-import | read <place> | compare <drive> | progress | status')

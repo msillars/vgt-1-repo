@@ -62,6 +62,7 @@ for it to go.
     sudo dedupe read nas        read the Photos folder into the catalogue. It carries on by itself
     sudo dedupe read <drive>    read an open drive, by its name from drives list
     sudo dedupe progress        how far each read has got
+    sudo dedupe compare <drive> what on that drive is already on the NAS, and what is not
     sudo dedupe stop <place>    stop a read. Reading again carries on where it left off
     sudo docker compose ls      the Compose projects Docker is running
 

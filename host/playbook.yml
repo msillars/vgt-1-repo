@@ -405,6 +405,7 @@
           #   sudo dedupe read <place>      read nas, or an open drive by its name (drives list).
           #                                 It carries on by itself after the window is closed
           #   sudo dedupe progress          how far each read has got
+          #   sudo dedupe compare <drive>   what on that drive is on the NAS already, and what is not
           #   sudo dedupe stop <place>      stop a read. Reading it again carries on where it left off
           # It starts the one service, de-dupe, in the photos Compose project. The service
           # is not left running: it does its work and goes.
