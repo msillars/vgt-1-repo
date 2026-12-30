@@ -399,14 +399,45 @@
         mode: '0755'
         content: |
           #!/usr/bin/env bash
-          # The de-dupe service's command: sudo dedupe import | check-import | status
-          # It starts the one service, de-dupe, in the photos Compose project.
-          # Written by apply.sh from host/playbook.yml. docs/de-dupe.md.
+          # The de-dupe service's command. docs/de-dupe.md.
+          #   sudo dedupe status            what the catalogue holds
+          #   sudo dedupe import            bring in the earlier scans
+          #   sudo dedupe read <place>      read nas, or an open drive by its name (drives list).
+          #                                 It carries on by itself after the window is closed
+          #   sudo dedupe progress          how far each read has got
+          #   sudo dedupe stop <place>      stop a read. Reading it again carries on where it left off
+          # It starts the one service, de-dupe, in the photos Compose project. The service
+          # is not left running: it does its work and goes.
+          # Written by apply.sh from host/playbook.yml.
           [ "$(id -u)" = 0 ] || { echo "Run with sudo: sudo dedupe $*"; exit 1; }
           for f in /mnt/nas/photos /mnt/nas/dedupescans /mnt/naswrite/photosinbox; do
             timeout 30 ls $f >/dev/null 2>&1 || { echo "STOPPED: $f cannot be read. Is the NAS on?"; exit 1; }
           done
-          exec docker compose -f {{ playbook_dir | dirname }}/compose-projects/photos/compose.yml run --rm de-dupe python3 /app/dedupe.py "$@"
+          C={{ playbook_dir | dirname }}/compose-projects/photos/compose.yml
+          place() {
+            [[ "${1:-}" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "Say which place: nas, or a drive's name as drives list shows it"; exit 1; }
+          }
+          running() { docker ps --filter "name=^de-dupe-read-$1\$" -q | grep -q .; }
+          case "${1:-status}" in
+            read)
+              place "${2:-}"
+              if running "$2"; then echo "$2 is already being read. To see how far it has got: sudo dedupe progress"; exit 0; fi
+              docker rm -f "de-dupe-read-$2" >/dev/null 2>&1
+              docker compose -f $C run -d --rm --name "de-dupe-read-$2" de-dupe python3 /app/dedupe.py read "$2" >/dev/null || exit 1
+              sleep 3
+              if running "$2"; then echo "Reading $2 has started. It carries on by itself. To see how far it has got: sudo dedupe progress"
+              else echo "Reading $2 ended straight away:"; tail -3 /srv/data/photos/de-dupe/log/read-$2.log 2>/dev/null; fi ;;
+            stop)
+              place "${2:-}"
+              if running "$2"; then docker stop -t 60 "de-dupe-read-$2" >/dev/null; echo "Reading $2 has stopped. sudo dedupe read $2 carries on where it left off"
+              else echo "$2 is not being read"; fi ;;
+            progress)
+              r=$(docker ps --filter name=^de-dupe-read- | awk 'NR>1 {print $NF}' | sed 's/^de-dupe-read-//' | tr '\n' ' ')
+              echo "Being read now: ${r:-nothing}"
+              docker compose -f $C run --rm de-dupe python3 /app/dedupe.py progress ;;
+            *)
+              exec docker compose -f $C run --rm de-dupe python3 /app/dedupe.py "$@" ;;
+          esac
 
     # ---- the status page ---------------------------------------------------
     # The page is a service in the infrastructure Compose project

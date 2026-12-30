@@ -59,6 +59,10 @@ for it to go.
     drives list                 what is open
     sudo dedupe status          what the de-dupe catalogue holds (docs/de-dupe.md)
     sudo dedupe import          bring the earlier scans into the catalogue
+    sudo dedupe read nas        read the Photos folder into the catalogue. It carries on by itself
+    sudo dedupe read <drive>    read an open drive, by its name from drives list
+    sudo dedupe progress        how far each read has got
+    sudo dedupe stop <place>    stop a read. Reading again carries on where it left off
     sudo docker compose ls      the Compose projects Docker is running
 
 The rule: nothing is set up on the server by hand. Change the files, run

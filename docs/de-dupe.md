@@ -65,14 +65,20 @@ Being built, 30 Dec 2026, in pieces. Each piece is proven and live before the ne
 |---|---|
 | The photos Compose project, the NAS connector entries, the inbox, the drives | Live, 29 Dec 2026 |
 | The catalogue, and the earlier scans brought in whole. The dedupe command | Built 30 Dec 2026 |
-| Reading the NAS and a drive, unattended, reporting to the status page | Not built |
+| Reading the NAS and a drive. A read carries on by itself and can be stopped and carried on | Built 30 Dec 2026 |
 | Comparing a drive with the NAS, and the view | Not built |
 | Bringing files in through the inbox | Not built |
-| Keeping the NAS list current each night | Not built |
+| Keeping the NAS list current each night, and reporting to the status page | Not built |
 
 The catalogue is a running list of what is in the Photos folder on the NAS, kept so that a compare is quick. A drive's list is kept so it need not be read twice. (Matthew, 30 Dec 2026)
 
-How it is used: sudo dedupe status, sudo dedupe import. The service is not left running: each command starts it, it does its work, and it goes. It has no network.
+How it is used: sudo dedupe status, sudo dedupe import, sudo dedupe read nas, sudo dedupe read and the name of a drive, sudo dedupe progress, sudo dedupe stop. The service is not left running: each command starts it, it does its work, and it goes. It has no network.
+
+What a read does. It lists every file in the place, then for each one: if it is unchanged since this service last read it, it is kept; if its path and size match an earlier scan and it was last modified at least a day before that scan, the earlier fingerprint is reused; otherwise the file is read and fingerprinted. A file it cannot read is named. It stops if 25 files in a row cannot be read, because the drive or the NAS has gone. A file that was on the list and is no longer there is marked as gone, not removed.
+
+What a read leaves out, and says it has: what the NAS makes for itself (@eaDir, #recycle, #snapshot); what a Mac or Windows makes for itself (names starting dot-underscore, .DS_Store, Thumbs.db, .Trashes, .Spotlight-V100 and the like); links; and a Time Machine backup folder (Backups.backupdb), which is not read yet. The 1 TB drive has one.
+
+If the catalogue is ever restored from the nightly backup, take backup/catalogue.db in the service's data folder, not catalogue.db: that copy is made whole after each import and read.
 
 ## The earlier scans, checked 30 Dec 2026
 

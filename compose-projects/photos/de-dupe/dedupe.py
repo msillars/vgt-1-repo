@@ -5,12 +5,18 @@
 #
 #   dedupe.py import         bring in the earlier scans, whole
 #   dedupe.py check-import   prove the earlier scans are in the catalogue, row for row
+#   dedupe.py read <place>   read a place: nas, or the name of an open drive
+#   dedupe.py progress       how far each read has got
 #   dedupe.py status         what the catalogue holds
-import collections, datetime, os, sqlite3, sys
+import collections, datetime, hashlib, os, signal, sqlite3, stat, sys, time
 
 DATA = os.environ.get('DEDUPE_DATA', '/data')
 SCANS = os.environ.get('DEDUPE_SCANS', '/nas/scans')
+NAS = os.environ.get('DEDUPE_NAS', '/nas/photos')
+DRIVES = os.environ.get('DEDUPE_DRIVES', '/drives')
 CATALOGUE = os.path.join(DATA, 'catalogue.db')
+STOP_AFTER = 25          # this many unreadable files in a row means the drive or the NAS has gone
+DAY = 86400
 
 # The earlier scans (docs/de-dupe.md, Data). place: where the files were.
 # root: the start of each path in that scan, taken off to give the path inside the place.
@@ -27,6 +33,11 @@ EARLIER = [
 # earlier scan, marked, and left out of every list and count of photos.
 NAS_FOLDERS = ('/@eaDir/', '/#recycle/', '/#snapshot/')
 OWN_NAMES = ('.DS_Store', 'Thumbs.db')
+# Folders left out when a place is read, and why. The read says how many it left out.
+LEFT_OUT = {'@eaDir': 'made by the NAS', '#recycle': 'made by the NAS', '#snapshot': 'made by the NAS',
+            '.Trashes': 'made by a Mac', '.Spotlight-V100': 'made by a Mac', '.fseventsd': 'made by a Mac',
+            '.TemporaryItems': 'made by a Mac', '.DocumentRevisions-V100': 'made by a Mac',
+            'Backups.backupdb': 'a Time Machine backup, not read yet'}
 
 
 def kind_of(path):
@@ -43,11 +54,16 @@ def now():
     return datetime.datetime.now().isoformat(timespec='seconds')
 
 
+def n(x):
+    return format(x or 0, ',')
+
+
 def catalogue():
     os.makedirs(DATA, exist_ok=True)
-    c = sqlite3.connect(CATALOGUE, timeout=30)
+    c = sqlite3.connect(CATALOGUE, timeout=120)
     c.row_factory = sqlite3.Row
-    c.executescript('''
+    c.execute('pragma journal_mode=wal')     # a read and a look at its progress at the same time
+    c.executescript("""
         -- The earlier scans, whole. Never changed after the import.
         create table if not exists earlier (
             source text not null,      -- which scan the row came from
@@ -66,9 +82,31 @@ def catalogue():
         create table if not exists imports (
             source text primary key, file text, imported text, rows integer, bytes integer
         );
-    ''')
+        -- The running list: what is in each place, as last read.
+        create table if not exists files (
+            place text not null,       -- nas, or the name of a drive
+            path text not null,        -- the path inside the place
+            size integer,
+            modified real,             -- when the file was last modified
+            hash text,                 -- SHA-256, or empty if it could not be read
+            origin text,               -- read, or the earlier scan the fingerprint was taken from
+            read_at text,
+            error text,
+            present integer not null default 1,   -- 0: it was there at an earlier read and has gone
+            primary key (place, path)
+        );
+        create index if not exists files_hash on files(hash);
+        -- One row for each place that has been read, kept up to date while a read runs.
+        create table if not exists places (
+            name text primary key, folder text, state text, started text, updated text, finished text,
+            found integer, done integer, trusted integer, kept integer, read_now integer,
+            unreadable integer, gone integer, bytes_read integer, left_out text, reading text
+        );
+    """)
     return c
 
+
+# ---- the earlier scans -------------------------------------------------------
 
 def source_rows(e):
     f = os.path.join(SCANS, e['file'])
@@ -97,7 +135,7 @@ def cmd_import():
             c.executemany('insert into earlier values (?,?,?,?,?,?,?,?,?)', out)
             c.execute('insert into imports values (?,?,?,?,?)',
                       (e['source'], e['file'], now(), len(out), sum(r[4] or 0 for r in out)))
-        print(e['source'] + ': ' + format(len(out), ',') + ' rows brought in')
+        print(e['source'] + ': ' + n(len(out)) + ' rows brought in')
     safe_copy(c)
     cmd_status(c)
 
@@ -118,10 +156,211 @@ def cmd_check_import():
         ours = (got[0], got[1], got[2])
         same = theirs == ours
         bad += not same
-        print(('WHOLE  ' if same else 'DIFFERENT  ') + e['source'] + ': ' + format(ours[0], ',') + ' rows'
+        print(('WHOLE  ' if same else 'DIFFERENT  ') + e['source'] + ': ' + n(ours[0]) + ' rows'
               + ('' if same else '  (the scan has ' + str(theirs) + ', the catalogue ' + str(ours) + ')'))
     print('The earlier scans are in the catalogue whole.' if not bad else 'NOT WHOLE: ' + str(bad) + ' of ' + str(len(EARLIER)))
     sys.exit(1 if bad else 0)
+
+
+# ---- reading a place ---------------------------------------------------------
+
+def fingerprint(path, size):
+    # The SHA-256 of a file, read a megabyte at a time (as dedupe_v4.py did, November 2025).
+    # Returns the fingerprint, or why there is none, and how many bytes were read.
+    h = hashlib.sha256()
+    got = 0
+    try:
+        with open(path, 'rb') as f:
+            for block in iter(lambda: f.read(1048576), b''):
+                h.update(block)
+                got += len(block)
+    except FileNotFoundError:
+        return None, 'it had gone by the time it came to be read', got
+    except PermissionError:
+        return None, 'this service is not allowed to read it', got
+    except OSError as e:
+        return None, 'it could not be read: ' + str(e), got
+    if got == 0:
+        return None, 'the file is empty', 0
+    if got != size:
+        return None, 'only ' + n(got) + ' of ' + n(size) + ' bytes could be read', got
+    return h.hexdigest(), None, got
+
+
+def when(text):
+    # An earlier scan wrote its times in Melbourne time, with no zone. So does this server.
+    try:
+        return datetime.datetime.fromisoformat(text).timestamp()
+    except (TypeError, ValueError):
+        return 0
+
+
+def folder_of(place):
+    return NAS if place == 'nas' else os.path.join(DRIVES, place)
+
+
+def list_place(folder):
+    # Every file in the folder, with its size and when it was modified. Nothing is opened yet.
+    files, left, bad = [], collections.Counter(), []
+    for d, dirs, names in os.walk(folder, onerror=lambda e: bad.append((e.filename, str(e)))):
+        keep = []
+        for x in sorted(dirs):
+            why = LEFT_OUT.get(x) or ('made by a Mac' if x.startswith('.HFS+ Private') else None)
+            if why:
+                left['folders called ' + x.strip() + ' (' + why + ')'] += 1
+            else:
+                keep.append(x)
+        dirs[:] = keep
+        for name in sorted(names):
+            if kind_of(name):
+                left['files made by a Mac or Windows'] += 1
+                continue
+            full = os.path.join(d, name)
+            try:
+                st = os.lstat(full)
+            except OSError as e:
+                bad.append((full, str(e)))
+                continue
+            if not stat.S_ISREG(st.st_mode):
+                left['links and other things that are not files'] += 1
+                continue
+            files.append((os.path.relpath(full, folder), st.st_size, st.st_mtime))
+    return files, left, bad
+
+
+def cmd_read(place):
+    c = catalogue()
+    folder = folder_of(place)
+    try:
+        there = os.path.isdir(folder) and bool(os.listdir(folder))
+    except OSError:
+        there = False
+    if not there:
+        sys.exit('STOPPED: ' + place + ' is not there, or is empty.'
+                 + (' Is the NAS on?' if place == 'nas' else ' Open the drive first: sudo drives open. Its name is shown by: drives list'))
+    was = c.execute('select state, updated from places where name=?', (place,)).fetchone()
+    if was and was['state'] == 'reading' and time.time() - when(was['updated']) < 120:
+        sys.exit('STOPPED: ' + place + ' is already being read. sudo dedupe progress')
+    os.makedirs(os.path.join(DATA, 'log'), exist_ok=True)
+    log = open(os.path.join(DATA, 'log', 'read-' + place + '.log'), 'a')
+
+    def say(text):
+        print(text, flush=True)
+        log.write(now() + '  ' + text + chr(10))
+        log.flush()
+
+    say('Reading ' + place + ': listing what is there')
+    with c:
+        c.execute('insert or replace into places(name, folder, state, started, updated) values (?,?,?,?,?)',
+                  (place, folder, 'reading', now(), now()))
+    files, left, bad = list_place(folder)
+    left_out = '; '.join(n(v) + ' ' + k for k, v in sorted(left.items()))
+    say(n(len(files)) + ' files found' + ('. Left out: ' + left_out if left_out else ''))
+    for path, why in bad:
+        say('COULD NOT BE LOOKED IN: ' + str(path) + ' (' + why + ')')
+    early = {}
+    for r in c.execute("select path, size, hash, scanned, source from earlier where place=? and kind='' and hash is not null and hash<>''", (place,)):
+        early[r['path']] = r
+    mine = {r['path']: r for r in c.execute('select path, size, modified, hash, origin from files where place=?', (place,))}
+    count = collections.Counter()
+    state = dict(batch=[], still=[], bytes=0, row=0, last_save=time.time(), last_say=time.time(), began=time.time(), reading='')
+
+    def save(final_state=None, finished=None):
+        with c:
+            c.executemany('insert or replace into files values (?,?,?,?,?,?,?,?,1)', state['batch'])
+            c.executemany('update files set present=1 where place=? and path=?', state['still'])
+            c.execute('update places set state=coalesce(?, state), updated=?, finished=?, found=?, done=?, trusted=?, kept=?, '
+                      'read_now=?, unreadable=?, gone=?, bytes_read=?, left_out=?, reading=? where name=?',
+                      (final_state, now(), finished, len(files), state['row'], count['trusted'], count['kept'], count['read'],
+                       count['unreadable'] + len(bad), count['gone'], state['bytes'], left_out, state['reading'], place))
+        state['batch'], state['still'] = [], []
+        state['last_save'] = time.time()
+
+    def stop(*a):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, stop)
+    test_stop = int(os.environ.get('DEDUPE_TEST_STOP_AFTER', '0'))   # used only by the test of carrying on
+    in_a_row = 0
+    try:
+        for rel, size, modified in files:
+            state['row'] += 1
+            state['reading'] = rel
+            m = mine.get(rel)
+            e = early.get(rel)
+            if m and m['hash'] and m['size'] == size and m['modified'] is not None and abs(m['modified'] - modified) < 1:
+                count['kept'] += 1                      # unchanged since this service last read it
+                state['still'].append((place, rel))
+            elif e and e['size'] == size and modified < when(e['scanned']) - DAY:
+                count['trusted'] += 1                   # unchanged since an earlier scan: its fingerprint is reused
+                state['batch'].append((place, rel, size, modified, e['hash'], 'earlier scan: ' + e['source'], now(), None))
+            else:
+                h, why, got = fingerprint(os.path.join(folder, rel), size)
+                state['bytes'] += got
+                if why:
+                    count['unreadable'] += 1
+                    say('COULD NOT BE READ: ' + rel + ' (' + why + ')')
+                    in_a_row += (why != 'the file is empty')
+                else:
+                    count['read'] += 1
+                    in_a_row = 0
+                state['batch'].append((place, rel, size, modified, h, 'read', now(), why))
+            if in_a_row >= STOP_AFTER:
+                save('stopped')
+                say('STOPPED: ' + str(STOP_AFTER) + ' files in a row could not be read. The drive or the NAS has probably gone. '
+                    'Run it again to carry on.')
+                sys.exit(1)
+            if test_stop and state['row'] >= test_stop:
+                raise KeyboardInterrupt
+            if len(state['batch']) + len(state['still']) >= 500 or time.time() - state['last_save'] > 15:
+                save()
+            if time.time() - state['last_say'] > 60:
+                state['last_say'] = time.time()
+                gb = state['bytes'] / 1e9
+                say('  ' + n(state['row']) + ' of ' + n(len(files)) + ' files, ' + format(gb, ',.1f') + ' GB read, '
+                    + format(state['bytes'] / 1e6 / (time.time() - state['began'] + 0.01), ',.0f') + ' MB a second')
+    except KeyboardInterrupt:
+        save('stopped')
+        say('STOPPED at ' + n(state['row']) + ' of ' + n(len(files)) + ' files, because it was asked to. Run it again to carry on.')
+        sys.exit(1)
+    listed = set(f[0] for f in files)
+    gone = [(place, p) for p, r in mine.items() if p not in listed]
+    with c:
+        c.executemany('update files set present=0 where place=? and path=? and present=1', gone)
+    count['gone'] = c.execute('select count(*) from files where place=? and present=0', (place,)).fetchone()[0]
+    save('finished', now())
+    safe_copy(c)
+    say(place + ': finished')
+    say('  ' + n(len(files)) + ' files found')
+    say('  ' + n(count['trusted']) + ' unchanged since an earlier scan, fingerprint reused')
+    say('  ' + n(count['kept']) + ' unchanged since the last read here')
+    say('  ' + n(count['read']) + ' read now (' + format(state['bytes'] / 1e9, ',.1f') + ' GB)')
+    say('  ' + n(count['unreadable']) + ' could not be read' + (', named above' if count['unreadable'] else ''))
+    say('  ' + n(len(bad)) + ' folders could not be looked in' + (', named above' if bad else ''))
+    say('  ' + n(count['gone']) + ' on the list from before and no longer there')
+    if left_out:
+        say('  left out: ' + left_out)
+
+
+def cmd_progress(c=None):
+    c = c or catalogue()
+    rows = c.execute('select * from places order by started').fetchall()
+    if not rows:
+        print('Nothing has been read yet: sudo dedupe read nas')
+    for r in rows:
+        line = r['name'] + ': ' + (r['state'] or '')
+        if r['state'] == 'reading' and time.time() - when(r['updated']) > 120:
+            line = r['name'] + ': was being read, and has gone quiet since ' + (r['updated'] or '')
+        if r['state'] == 'finished':
+            line += ' ' + (r['finished'] or '')
+        print(line)
+        if r['found'] is not None:
+            print('    ' + n(r['done']) + ' of ' + n(r['found']) + ' files: ' + n(r['trusted']) + ' reused from an earlier scan, '
+                  + n(r['kept']) + ' unchanged since last read, ' + n(r['read_now']) + ' read (' + format((r['bytes_read'] or 0) / 1e9, ',.1f') + ' GB), '
+                  + n(r['unreadable']) + ' could not be read, ' + n(r['gone']) + ' gone')
+        if r['state'] == 'reading' and r['reading']:
+            print('    now at: ' + r['reading'] + '   (as of ' + (r['updated'] or '') + ')')
+        if r['state'] == 'stopped':
+            print('    stopped part way. sudo dedupe read ' + r['name'] + ' carries on where it left off')
 
 
 def cmd_status(c=None):
@@ -129,14 +368,29 @@ def cmd_status(c=None):
     print()
     print('The earlier scans')
     any_rows = False
-    for r in c.execute("""select source, place, count(*) n, sum(kind='') photos, sum(kind='made by the NAS') nas, sum(kind='made by a Mac or Windows') mac, sum(hash is null or hash='') unread from earlier group by source order by min(scanned)"""):
+    for r in c.execute("""select source, place, count(*) n, sum(kind='') photos, sum(kind='made by the NAS') nas,
+                       sum(kind='made by a Mac or Windows') mac, sum(hash is null or hash='') unread
+                       from earlier group by source order by min(scanned)"""):
         any_rows = True
         print('  ' + r['source'] + '  (' + r['place'] + ')')
-        print('      ' + format(r['n'], ',') + ' rows: ' + format(r['photos'], ',') + ' files, '
-              + format(r['nas'], ',') + ' made by the NAS, ' + format(r['mac'], ',') + ' made by a Mac or Windows, '
-              + format(r['unread'], ',') + ' not read then')
+        print('      ' + n(r['n']) + ' rows: ' + n(r['photos']) + ' files, '
+              + n(r['nas']) + ' made by the NAS, ' + n(r['mac']) + ' made by a Mac or Windows, '
+              + n(r['unread']) + ' not read then')
     if not any_rows:
         print('  none brought in yet: sudo dedupe import')
+    print()
+    print('The running list')
+    any_rows = False
+    for r in c.execute("""select place, sum(present) there, sum(present and hash is not null) known, sum(present and hash is null) unread,
+                       sum(case when present then size else 0 end) bytes, sum(not present) gone from files group by place order by place"""):
+        any_rows = True
+        print('  ' + r['place'] + ': ' + n(r['there']) + ' files, ' + format((r['bytes'] or 0) / 1e9, ',.1f') + ' GB. '
+              + n(r['known']) + ' with a fingerprint, ' + n(r['unread']) + ' without, ' + n(r['gone']) + ' gone since an earlier read')
+    if not any_rows:
+        print('  nothing read yet: sudo dedupe read nas')
+    else:
+        print()
+        cmd_progress(c)
 
 
 def safe_copy(c):
@@ -158,7 +412,11 @@ if __name__ == '__main__':
         cmd_import()
     elif what == 'check-import':
         cmd_check_import()
+    elif what == 'read' and len(sys.argv) > 2:
+        cmd_read(sys.argv[2])
+    elif what == 'progress':
+        cmd_progress()
     elif what == 'status':
         cmd_status()
     else:
-        sys.exit('Usage: dedupe import | check-import | status')
+        sys.exit('Usage: dedupe import | check-import | read <place> | progress | status')
