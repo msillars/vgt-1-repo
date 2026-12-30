@@ -6,9 +6,11 @@
 #   dedupe.py import         bring in the earlier scans, whole
 #   dedupe.py check-import   prove the earlier scans are in the catalogue, row for row
 #   dedupe.py read <place>   read a place: nas, or the name of an open drive
+#   dedupe.py compare <drive>   what on a drive is on the NAS already, and what is not
+#   dedupe.py recheck [n]    read n (500) of the reused fingerprints again and see that they match
 #   dedupe.py progress       how far each read has got
 #   dedupe.py status         what the catalogue holds
-import collections, datetime, hashlib, os, signal, sqlite3, stat, sys, time
+import collections, datetime, hashlib, os, random, signal, sqlite3, stat, sys, time
 
 DATA = os.environ.get('DEDUPE_DATA', '/data')
 SCANS = os.environ.get('DEDUPE_SCANS', '/nas/scans')
@@ -112,6 +114,11 @@ def catalogue():
             place text not null, path text not null, size integer, hash text,
             copies integer,            -- how many times this same file is on the drive
             primary key (place, path)
+        );
+        -- Each check of fingerprints taken from the earlier scans against the files as they read now.
+        create table if not exists rechecks (
+            started text, finished text, reused integer, checked integer, matched integer,
+            differed integer, changed integer, unreadable integer, bytes_read integer
         );
     """)
     return c
@@ -486,6 +493,88 @@ def cmd_compare(place):
     safe_copy(c)
 
 
+def cmd_recheck(count):
+    # Reads again a random lot of the NAS files whose fingerprint was taken from an earlier
+    # scan, not read here, and sets each against the fingerprint on the list. It changes
+    # nothing: not the NAS, and not the list. A fingerprint that differs is named.
+    c = catalogue()
+    r = c.execute('select state from places where name=?', ('nas',)).fetchone()
+    if not r or r['state'] != 'finished':
+        sys.exit('STOPPED: the read of the NAS has not finished. sudo dedupe progress')
+    rows = c.execute('select path, size, modified, hash, origin from files where place=? and present=1 '
+                     'and hash is not null and origin like ? order by path', ('nas', 'earlier scan:%')).fetchall()
+    if not rows:
+        print('No fingerprint on the NAS list was taken from an earlier scan, so there is nothing to check.')
+        return
+    try:
+        if not os.listdir(NAS):
+            raise OSError
+    except OSError:
+        sys.exit('STOPPED: the Photos folder is not there, or is empty. Is the NAS on?')
+    picked = random.sample(rows, min(count, len(rows)))
+    os.makedirs(os.path.join(DATA, 'log'), exist_ok=True)
+    log = open(os.path.join(DATA, 'log', 'recheck-nas.log'), 'a')
+
+    def say(text, show=True):
+        if show:
+            print(text, flush=True)
+        log.write(now() + '  ' + text + chr(10))
+        log.flush()
+
+    started = now()
+    say('Checking ' + n(len(picked)) + ' of the ' + n(len(rows)) + ' fingerprints taken from the earlier scans, picked at random')
+    matched = differed = changed = unreadable = read_bytes = 0
+    by_source = {}
+    for i, f in enumerate(picked, 1):
+        full = os.path.join(NAS, f['path'])
+        src = by_source.setdefault(f['origin'][len('earlier scan: '):], [0, 0])
+        src[0] += 1
+        try:
+            st = os.lstat(full)
+        except OSError:
+            st = None
+        if st is None:
+            changed += 1
+            say('NO LONGER THERE: ' + f['path'])
+        elif st.st_size != f['size'] or abs(st.st_mtime - (f['modified'] or 0)) > 1:
+            changed += 1
+            say('CHANGED SINCE THE READ, so not compared: ' + f['path'])
+        else:
+            got, why, did = fingerprint(full, f['size'])
+            read_bytes += did
+            if got is None:
+                unreadable += 1
+                say('COULD NOT BE READ: ' + f['path'] + ' (' + why + ')')
+            elif got == f['hash']:
+                matched += 1
+                src[1] += 1
+                say('matches: ' + f['path'], show=False)
+            else:
+                differed += 1
+                say('DOES NOT MATCH: ' + f['path'] + '  (the list has ' + f['hash'][:12] + ', the file now reads ' + got[:12] + ')')
+        if i % 50 == 0 and i < len(picked):
+            print('  ' + n(i) + ' of ' + n(len(picked)) + ' checked, ' + size_text(read_bytes) + ' read', flush=True)
+    with c:
+        c.execute('insert into rechecks values (?,?,?,?,?,?,?,?,?)',
+                  (started, now(), len(rows), len(picked), matched, differed, changed, unreadable, read_bytes))
+    say('')
+    say(n(len(picked)) + ' checked, ' + size_text(read_bytes) + ' read again')
+    say('    ' + n(matched) + ' match the fingerprint on the list')
+    say('    ' + n(differed) + ' do not match')
+    say('    ' + n(changed) + ' changed or went since the read, so were not compared')
+    say('    ' + n(unreadable) + ' could not be read')
+    for name, (asked, ok) in sorted(by_source.items()):
+        say('    from the ' + name + ': ' + n(asked) + ' checked, ' + n(ok) + ' match')
+    if differed:
+        say('NOT ALL MATCH. The ones that do not are named above. The list has not been changed.')
+    elif matched == len(picked):
+        say('EVERY ONE MATCHES.')
+    else:
+        say('Every one that could be compared matches. The ones that could not are named above.')
+    safe_copy(c)
+    sys.exit(1 if differed else 0)
+
+
 def safe_copy(c):
     # A copy the nightly backup can take safely, made with SQLite itself (README, Backup).
     d = os.path.join(DATA, 'backup')
@@ -509,9 +598,11 @@ if __name__ == '__main__':
         cmd_read(sys.argv[2])
     elif what == 'compare' and len(sys.argv) > 2:
         cmd_compare(sys.argv[2])
+    elif what == 'recheck':
+        cmd_recheck(int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 500)
     elif what == 'progress':
         cmd_progress()
     elif what == 'status':
         cmd_status()
     else:
-        sys.exit('Usage: dedupe import | check-import | read <place> | compare <drive> | progress | status')
+        sys.exit('Usage: dedupe import | check-import | read <place> | compare <drive> | recheck [how many] | progress | status')

@@ -67,13 +67,14 @@ Being built, 30 Dec 2026, in pieces. Each piece is proven and live before the ne
 | The catalogue, and the earlier scans brought in whole. The dedupe command | Built 30 Dec 2026 |
 | Reading the NAS and a drive. A read carries on by itself and can be stopped and carried on | Built 30 Dec 2026 |
 | Comparing a drive with the NAS: what is on the NAS already and what is not, by fingerprint | Built 30 Dec 2026 |
-| The view, and the check of 500 files | Not built |
+| The check of 500: fingerprints reused from the earlier scans, read again and matched | Built 30 Dec 2026 |
+| The view | Not built |
 | Bringing files in through the inbox | Not built |
 | Keeping the NAS list current each night, and reporting to the status page | Not built |
 
 The catalogue is a running list of what is in the Photos folder on the NAS, kept so that a compare is quick. A drive's list is kept so it need not be read twice. (Matthew, 30 Dec 2026)
 
-How it is used: sudo dedupe status, sudo dedupe import, sudo dedupe read nas, sudo dedupe read and the name of a drive, sudo dedupe progress, sudo dedupe stop, sudo dedupe compare and the name of a drive. The service is not left running: each command starts it, it does its work, and it goes. It has no network.
+How it is used: sudo dedupe status, sudo dedupe import, sudo dedupe read nas, sudo dedupe read and the name of a drive, sudo dedupe progress, sudo dedupe stop, sudo dedupe compare and the name of a drive, sudo dedupe recheck. The service is not left running: each command starts it, it does its work, and it goes. It has no network.
 
 What a read does. It lists every file in the place, then for each one: if it is unchanged since this service last read it, it is kept; if its path and size match an earlier scan and it was last modified at least a day before that scan, the earlier fingerprint is reused; otherwise the file is read and fingerprinted. A file it cannot read is named. It stops if 25 files in a row cannot be read, because the drive or the NAS has gone. A file that was on the list and is no longer there is marked as gone, not removed.
 
