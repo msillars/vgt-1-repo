@@ -2,6 +2,7 @@
 # Written by service.sh. Do not edit by hand.
 name: photos
 include:
+  - de-dupe/compose.yml
   - hello/compose.yml
 networks:
   default:

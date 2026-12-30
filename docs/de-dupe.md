@@ -59,6 +59,36 @@ Agreed 29 Dec 2026, before it was built.
 
 ## Where it stands
 
-Agreed, 29 Dec 2026. The photos Compose project is in the files with a test service. The NAS connector holds the Photos folder, the earlier scans and the inbox. Drives are opened read-only by one command. Not built yet: the service.
+Being built, 30 Dec 2026, in pieces. Each piece is proven and live before the next.
+
+| Piece | Where it stands |
+|---|---|
+| The photos Compose project, the NAS connector entries, the inbox, the drives | Live, 29 Dec 2026 |
+| The catalogue, and the earlier scans brought in whole. The dedupe command | Built 30 Dec 2026 |
+| Reading the NAS and a drive, unattended, reporting to the status page | Not built |
+| Comparing a drive with the NAS, and the view | Not built |
+| Bringing files in through the inbox | Not built |
+| Keeping the NAS list current each night | Not built |
+
+The catalogue is a running list of what is in the Photos folder on the NAS, kept so that a compare is quick. A drive's list is kept so it need not be read twice. (Matthew, 30 Dec 2026)
+
+How it is used: sudo dedupe status, sudo dedupe import. The service is not left running: each command starts it, it does its work, and it goes. It has no network.
+
+## The earlier scans, checked 30 Dec 2026
+
+Checked before anything was built on them. All three are sound: not damaged, no path twice, every fingerprint whole.
+
+| | RAW list | Exports list | Seagate scan |
+|---|---|---|---|
+| Made | 10 Nov 2025 | 25 Oct 2025 | 16 Jan 2026 |
+| Rows | 88,421 | 81,980 | 9,504 |
+| Of which made by the NAS or a Mac, not photos | 0 | 62,409 | 798 |
+| Still in Photos and unchanged on 30 Dec 2026 | 58,347 | about 17,900 files | the drive is on the NAS, not this server |
+| Gone from Photos since | 30,064 | 6,801 | |
+
+- Three quarters of the exports list is thumbnails the NAS makes for itself (its @eaDir folders). They are kept in the record of that scan, marked, and left out of every list and count of photos.
+- Files in _gsdata_ folders (older copies a sync tool saved) are ordinary files. (Matthew, 30 Dec 2026)
+- The Photos folder held 101,440 files, 1.64 TB, on 30 Dec 2026, leaving out what the NAS makes for itself. 25,191 of them (244 GB) are on neither list and have to be read; most of the size is DNG files from a newer camera.
+- Against both lists, the Seagate drive holds 158 files that are on neither. The January 2026 figure of 2,789 came from comparing against the RAW list only.
 
 What it lifts from the earlier work (Projects/DeDupe in the workspace, and Photo_Management/DeDupe on the NAS): the scanner that made the RAW list (dedupe_v4.py), the duplicates page checked against what is still on disk (generate_current_dashboard_v2.py), the page of files not on the NAS (generate_report.py), and the two scripts that bring a list up to date without reading the photos again (sync_database.py, track_deletions_v2.py). Not lifted as it is: scan_missing.py, which compared against the RAW list only, so its January 2026 result is wrong for every JPG, PNG and TIF.

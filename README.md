@@ -57,6 +57,8 @@ for it to go.
     sudo drives open            open the plugged-in drives, read-only
     sudo drives close           let go of them, before pulling one
     drives list                 what is open
+    sudo dedupe status          what the de-dupe catalogue holds (docs/de-dupe.md)
+    sudo dedupe import          bring the earlier scans into the catalogue
     sudo docker compose ls      the Compose projects Docker is running
 
 The rule: nothing is set up on the server by hand. Change the files, run

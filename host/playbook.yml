@@ -382,6 +382,32 @@
         enabled: true
         daemon_reload: true
 
+    # ---- the dedupe command: starts the de-dupe service, and nothing else ----
+    # docs/de-dupe.md. The service is not left running: each command starts
+    # it, it does its work, and it goes.
+    - name: The de-dupe service's data folder
+      ansible.builtin.file:
+        path: /srv/data/photos/de-dupe
+        state: directory
+        mode: '0755'
+
+    - name: The dedupe command
+      ansible.builtin.copy:
+        dest: /usr/local/sbin/dedupe
+        owner: root
+        group: root
+        mode: '0755'
+        content: |
+          #!/usr/bin/env bash
+          # The de-dupe service's command: sudo dedupe import | check-import | status
+          # It starts the one service, de-dupe, in the photos Compose project.
+          # Written by apply.sh from host/playbook.yml. docs/de-dupe.md.
+          [ "$(id -u)" = 0 ] || { echo "Run with sudo: sudo dedupe $*"; exit 1; }
+          for f in /mnt/nas/photos /mnt/nas/dedupescans /mnt/naswrite/photosinbox; do
+            timeout 30 ls $f >/dev/null 2>&1 || { echo "STOPPED: $f cannot be read. Is the NAS on?"; exit 1; }
+          done
+          exec docker compose -f {{ playbook_dir | dirname }}/compose-projects/photos/compose.yml run --rm de-dupe python3 /app/dedupe.py "$@"
+
     # ---- the status page ---------------------------------------------------
     # The page is a service in the infrastructure Compose project
     # (compose-projects/infrastructure/status). These are the parts of it that

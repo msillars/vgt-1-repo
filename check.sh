@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves six things, and says PASS or FAIL for each:
+# Proves seven things, and says PASS or FAIL for each:
 #   1. the Compose projects are kept apart: a service can reach its own
 #      Compose project, not another
 #   2. a service can be created, used and removed, leaving nothing behind
@@ -10,6 +10,8 @@
 #      nothing anywhere else
 #   6. drives: opened by one command, read-only, and only a service given
 #      one can see it
+#   7. de-dupe: its command is in place, it has no network, and the earlier
+#      scans are in its catalogue whole
 # Run: sudo ./check.sh
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -162,6 +164,22 @@ else
   docker run --rm -v $D:/drives/$n:ro busybox:stable touch /drives/$n/write-test 2>/dev/null
   [ -e $D/write-test ] && bad "a service given a drive cannot write to it" || ok "a service given a drive cannot write to it"
   [ -z "$(docker run --rm busybox:stable ls /drives /mnt/drives 2>/dev/null)" ] && ok "a service not given a drive cannot see it" || bad "a service not given a drive cannot see it"
+fi
+echo "--- 7. De-dupe"
+[ -x /usr/local/sbin/dedupe ] && ok "the dedupe command is in place" || bad "the dedupe command is in place"
+cfg=$(docker compose -f compose-projects/photos/compose.yml config 2>/dev/null)
+[ -n "$cfg" ] && ok "the de-dupe service's settings are sound" || bad "the de-dupe service's settings are sound"
+echo "$cfg" | grep -q 'network_mode: none' && ok "the de-dupe service has no network" || bad "the de-dupe service has no network"
+if ! timeout 30 ls /mnt/nas/photos >/dev/null 2>&1 || ! timeout 30 ls /mnt/nas/dedupescans >/dev/null 2>&1; then
+  echo "SKIP  the de-dupe service cannot run from here (no NAS, or its rule is not set)"
+else
+  st=$(/usr/local/sbin/dedupe status 2>/dev/null)
+  echo "$st" | grep -q 'The earlier scans' && ok "the de-dupe service runs" || bad "the de-dupe service runs"
+  if echo "$st" | grep -q 'none brought in yet'; then
+    echo "SKIP  the earlier scans have not been brought in yet (sudo dedupe import)"
+  else
+    /usr/local/sbin/dedupe check-import >/dev/null 2>&1 && ok "the earlier scans are in the catalogue whole, row for row" || bad "the earlier scans are in the catalogue whole, row for row"
+  fi
 fi
 echo
 [ $fails = 0 ] && echo "ALL PASSED" || echo "$fails FAILED"

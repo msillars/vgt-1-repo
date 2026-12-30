@@ -39,3 +39,4 @@ What is known now, kept by hand. A row is added when a use case brings a new dat
 | The server's backup copies | Copy of the server's data | As the original | NAS |
 | Test pages | Made-up | Public | Server |
 | Status: each check's results and history | Database | Private | Server. Can be remade |
+| The de-dupe catalogue: the earlier scans kept whole, and the running list of what is in Photos | Database | Private | Server. Backed up nightly. Can be remade |
