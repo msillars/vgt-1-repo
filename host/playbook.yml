@@ -38,6 +38,12 @@
         name: photos-1tb
       - id: 35b3b202-71b2-3192-92dd-f70f489453e2
         name: photos-500gb
+      - id: 4e18073b-2ac9-3358-8221-25586331ed7a
+        name: photos-150gb
+      - id: 5F51-E535
+        name: oldbackup-2tb
+      - id: 0714-B6BD
+        name: duplicates-2tb
     nas_pull_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM6+uIaxEsnl2bjzHLv9QBz5U8b1wJUtHyJNV2FGZAK8 nas-pull@Photos"
 
   handlers:
