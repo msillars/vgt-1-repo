@@ -36,6 +36,8 @@ Exact copies only for now: an edited or re-saved version of a photo counts as a 
 
 One page, through the web server, from Matthew's own devices: what each place holds; for a drive, the three lists, grouped by folder; duplicates inside the NAS, as pairs of folders with the files only one of them holds.
 
+Under review, 30 Dec 2026, and not built until agreed. Put to Matthew as pages of lists by place, it was functions given a visible place and not a useful page: it did not consider that a drive is taken through, let go and removed, and that there are many drives to come. What the view is, and how a drive goes from plugged in to finished, is being worked out first. He wants to stay out of the command line, and to see what is missing as pictures.
+
 ## Where it lives
 
 The photos Compose project. The service is de-dupe.
@@ -59,18 +61,31 @@ Agreed 29 Dec 2026, before it was built.
 
 ## Where it stands
 
-Being built, 30 Dec 2026, in pieces. Each piece is proven and live before the next.
+Built in pieces, each proven and live before the next. Live on 30 Dec 2026: everything up to the view. The service works from the command line. Not yet there: a view, bringing files in, leaving files behind on purpose, and a record that a drive is finished.
 
 | Piece | Where it stands |
 |---|---|
 | The photos Compose project, the NAS connector entries, the inbox, the drives | Live, 29 Dec 2026 |
-| The catalogue, and the earlier scans brought in whole. The dedupe command | Built 30 Dec 2026 |
-| Reading the NAS and a drive. A read carries on by itself and can be stopped and carried on | Built 30 Dec 2026 |
-| Comparing a drive with the NAS: what is on the NAS already and what is not, by fingerprint | Built 30 Dec 2026 |
-| The check of 500: fingerprints reused from the earlier scans, read again and matched | Built 30 Dec 2026 |
-| The view | Not built |
+| The catalogue, and the earlier scans brought in whole. The dedupe command | Live, 30 Dec 2026 |
+| Reading the NAS and a drive. A read carries on by itself and can be stopped and carried on | Live, 30 Dec 2026 |
+| Comparing a drive with the NAS: what is on the NAS already and what is not, by fingerprint | Live, 30 Dec 2026 |
+| The check of 500: fingerprints reused from the earlier scans, read again and matched | Live, 30 Dec 2026 |
+| The view | Not built. Under review, see View above |
 | Bringing files in through the inbox | Not built |
 | Keeping the NAS list current each night, and reporting to the status page | Not built |
+
+### What was proven on the server, 30 Dec 2026
+
+| Of the ten | Result |
+|---|---|
+| 1. The whole Photos folder is read, the count matches a plain count, unreadable files are named | Met. 101,153 files, 1.64 TB, the same as a plain count made with another tool. 76,239 fingerprints reused from the earlier scans (58,347 from the RAW list, 17,892 from the exports list); 24,792 files, 244 GB, read. 122 could not be read, each named, all of them empty files |
+| 2. A random 500 of the reused fingerprints are read again and match | Met. 500 of 500 match: 372 from the RAW list, 128 from the exports list. 8.8 GB read again |
+| 3. The 1 TB drive is read, and its three lists add up | Met. 61,058 files, 557 GB: 58,300 on the NAS already (509 GB), 2,648 not (48 GB), 110 empty. Of the 2,648, 1,956 are different files, 32 GB; the rest are further copies on the drive |
+| 5. Twice gives the same answer, nothing on the NAS or the drive changed | Shown in the test environment for reading, comparing and the check. Not yet set down for the server |
+| 8 and 9. The Compose projects are kept apart; the acceptance test passes | Met, at each piece |
+| 4, 6, 7 and 10 | Not yet: his 20 picks, bringing in, the second drive compared, his look at the end. The 500 GB drive was being read on 30 Dec |
+
+What the 1 TB drive holds that the NAS does not, biggest first: Photos/MatthewAusExports (162 TIFs, 12.4 GB); WhyYoureNotDead (296 files, 8 GB, on the drive three times); Photos/LondonGlasgowParis2013:14 (500 CR2s, 6.3 GB: the NAS has JPG exports of these and one original); Photos/LDN-GLA-July-2012 (360 files, 2.2 GB). About 250 of the files are app files and text, not photos. The Time Machine backup on it shows as empty from the server and takes up almost nothing.
 
 The catalogue is a running list of what is in the Photos folder on the NAS, kept so that a compare is quick. A drive's list is kept so it need not be read twice. (Matthew, 30 Dec 2026)
 
