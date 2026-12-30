@@ -10,6 +10,7 @@
 #   dedupe.py recheck [n]    read n (500) of the reused fingerprints again and see that they match
 #   dedupe.py progress       how far each read has got
 #   dedupe.py status         what the catalogue holds
+#   dedupe.py view [pages]   make the small pictures still to be made, and write the pages (view.py)
 import collections, datetime, hashlib, os, random, signal, sqlite3, stat, sys, time
 
 DATA = os.environ.get('DEDUPE_DATA', '/data')
@@ -491,6 +492,7 @@ def cmd_compare(place):
         print()
         print('  The full list is kept in the catalogue.')
     safe_copy(c)
+    rewrite_pages(c)
 
 
 def cmd_recheck(count):
@@ -575,6 +577,16 @@ def cmd_recheck(count):
     sys.exit(1 if differed else 0)
 
 
+def rewrite_pages(c):
+    # The pages show what the catalogue holds, so they are written again when a compare changes it.
+    # A fault here never fails the compare.
+    try:
+        import view
+        view.write_pages(c)
+    except Exception as e:
+        print('The pages were not written again (' + (str(e) or type(e).__name__) + '). sudo dedupe view pages')
+
+
 def safe_copy(c):
     # A copy the nightly backup can take safely, made with SQLite itself (README, Backup).
     d = os.path.join(DATA, 'backup')
@@ -604,5 +616,10 @@ if __name__ == '__main__':
         cmd_progress()
     elif what == 'status':
         cmd_status()
+    elif what == 'view':
+        import view
+        c = catalogue()
+        view.cmd_view(c, only_pages=len(sys.argv) > 2 and sys.argv[2] == 'pages')
+        safe_copy(c)
     else:
-        sys.exit('Usage: dedupe import | check-import | read <place> | compare <drive> | recheck [how many] | progress | status')
+        sys.exit('Usage: dedupe import | check-import | read <place> | compare <drive> | recheck [how many] | progress | status | view [pages]')

@@ -6,7 +6,20 @@ The first use case. Where it stands is kept current.
 
 ## What it is for
 
+To check all of my drives to make sure all originals and exports are saved on the NAS, which is backed up. (Matthew, 30 Dec 2026)
+
 One source of truth on the NAS, backed up to the cloud. Any drive can be checked against it, and what the NAS does not have is found and brought in, so the old drives can be retired and reused. For now it is photos (DNG, CRW, JPG and everything else in the Photos folder). It is built to be used again for other files. (Matthew, 29 Dec 2026)
+
+Lightweight: few parts to build and keep running. (Matthew, 30 Dec 2026)
+
+### How a drive goes through
+
+Plugged in, read, compared, reviewed, brought in and checked, marked done for photos, labelled and shelved. (Agreed 30 Dec 2026)
+
+- **The ledger of drives.** The catalogue is the lasting record of each drive, kept off the drive: its name, its size, every file with its fingerprint, and what has been read and done. A drive on the shelf can be looked at without plugging it in.
+- **Done is per kind of content.** A drive is finished for photos, labelled and shelved, and may come back for music, films, work or other things, and for its Time Machine backup. When it comes back it goes from compare to marked done only; it is not read again. It is wiped and reused only when every kind is done.
+- **The label.** Each drive is labelled physically with its ledger name, its size, and what has been read and done.
+- **Five components**, each reusable for other kinds of content: read a drive into the ledger; compare a kind of content with its home on the NAS; review what is missing, as pictures, from anywhere; bring in, with a check; mark that kind done and say what goes on the label. Read and compare are built. Review is a first draft that shows only. The other two are not built.
 
 ## Data
 
@@ -34,9 +47,21 @@ Exact copies only for now: an edited or re-saved version of a photo counts as a 
 
 ## View
 
-One page, through the web server, from Matthew's own devices: what each place holds; for a drive, the three lists, grouped by folder; duplicates inside the NAS, as pairs of folders with the files only one of them holds.
+A first draft, 30 Dec 2026. It shows only: nothing on it can be pressed yet. It is at /de-dupe/ on the home server, from Matthew's own devices, and has a line on the front page.
 
-Under review, 30 Dec 2026, and not built until agreed. Put to Matthew as pages of lists by place, it was functions given a visible place and not a useful page: it did not consider that a drive is taken through, let go and removed, and that there are many drives to come. What the view is, and how a drive goes from plugged in to finished, is being worked out first. He wants to stay out of the command line, and to see what is missing as pictures.
+It follows the drive in hand and what to do next, not the service's functions. Two ways in, In the dock and On the shelf, and three kinds of page:
+
+1. **A drive.** The drives beside it, in the dock or on the shelf. Where this drive is in its journey. What on it is not on the NAS, by folder, biggest first, each folder with a few small pictures and the rest behind a count. For each folder: how many of its files are also on another drive, and whether the NAS holds files of the same name (an original whose JPG export is on the NAS shows here). What is on the drive by kind. What to write on its label. Whether it can be wiped.
+2. **A folder, as pictures.** Every different file in the folder that is not on the NAS, as a small picture with its name and date. A picture opens larger.
+3. **The shelf.** Every drive that has been read and is not plugged in. Its page is the same drive page, from the ledger: the pictures stay after the drive is unplugged.
+
+How a file gets its kind: by its type (Matthew, 30 Dec 2026). Camera originals and pictures are photos; then music, films, work and other. A sidecar file (XMP, THM) follows the photo or film of the same name beside it. Only photos have a home on the NAS to compare with so far.
+
+How it is made. The de-dupe service makes a small picture (640 pixels on its longest side) of each different photo not on the NAS, while the drive is in the dock, and keeps it by fingerprint, so a file on two drives is made once. A camera original carries a picture of itself, which is used; a TIF or JPG is shrunk. A file no picture can be made from is named. The service then writes the pages as plain files in its data folder. A second small service, de-dupe-view, is given that one folder, read-only, and serves it through the web server. It cannot see the photos, the drives, the NAS or the catalogue. The pages are written again by each compare and by sudo dedupe view.
+
+Chosen for later, not built (Matthew, 30 Dec 2026): a press (Bring in, Leave behind, naming a drive) is taken by de-dupe-view, which writes it down in a file; the de-dupe service acts on the file at its next run. Bring in adds to the list to bring in; the copy stays the Operator's to run.
+
+Guesses in the draft, not yet tested with Matthew: the decision is per folder, not per picture; five pictures for a folder with the rest behind a count; a folder is the first two levels of the path, as the compare lists it; the NAS having files of the same name is matched by name only.
 
 ## Where it lives
 
@@ -61,7 +86,7 @@ Agreed 29 Dec 2026, before it was built.
 
 ## Where it stands
 
-Built in pieces, each proven and live before the next. Live on 30 Dec 2026: everything up to the view. The service works from the command line. Not yet there: a view, bringing files in, leaving files behind on purpose, and a record that a drive is finished.
+Built in pieces, each proven and live before the next. Live on 30 Dec 2026: everything up to the view. The service works from the command line. The view is a first draft that shows only. Not yet there: anything pressed on the view, bringing files in, leaving files behind on purpose, and a record that a drive is finished.
 
 | Piece | Where it stands |
 |---|---|
@@ -70,7 +95,7 @@ Built in pieces, each proven and live before the next. Live on 30 Dec 2026: ever
 | Reading the NAS and a drive. A read carries on by itself and can be stopped and carried on | Live, 30 Dec 2026 |
 | Comparing a drive with the NAS: what is on the NAS already and what is not, by fingerprint | Live, 30 Dec 2026 |
 | The check of 500: fingerprints reused from the earlier scans, read again and matched | Live, 30 Dec 2026 |
-| The view | Not built. Under review, see View above |
+| The view: small pictures, the pages, and the service that serves them | A first draft, proven in the test environment 30 Dec 2026. Not yet applied to the server |
 | Bringing files in through the inbox | Not built |
 | Keeping the NAS list current each night, and reporting to the status page | Not built |
 
@@ -89,7 +114,7 @@ What the 1 TB drive holds that the NAS does not, biggest first: Photos/MatthewAu
 
 The catalogue is a running list of what is in the Photos folder on the NAS, kept so that a compare is quick. A drive's list is kept so it need not be read twice. (Matthew, 30 Dec 2026)
 
-How it is used: sudo dedupe status, sudo dedupe import, sudo dedupe read nas, sudo dedupe read and the name of a drive, sudo dedupe progress, sudo dedupe stop, sudo dedupe compare and the name of a drive, sudo dedupe recheck. The service is not left running: each command starts it, it does its work, and it goes. It has no network.
+How it is used: sudo dedupe status, sudo dedupe import, sudo dedupe read nas, sudo dedupe read and the name of a drive, sudo dedupe progress, sudo dedupe stop, sudo dedupe compare and the name of a drive, sudo dedupe recheck, sudo dedupe view. The service is not left running: each command starts it, it does its work, and it goes. It has no network. Its image is Python with Pillow (which makes the small pictures), built on the server from the Dockerfile beside its settings. The one service left running is de-dupe-view, which serves the pages.
 
 What a read does. It lists every file in the place, then for each one: if it is unchanged since this service last read it, it is kept; if its path and size match an earlier scan and it was last modified at least a day before that scan, the earlier fingerprint is reused; otherwise the file is read and fingerprinted. A file it cannot read is named. It stops if 25 files in a row cannot be read, because the drive or the NAS has gone. A file that was on the list and is no longer there is marked as gone, not removed.
 

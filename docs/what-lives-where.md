@@ -16,6 +16,7 @@ Each place, and its one job. The position at 29 December 2026.
 ## On the server now
 
 - Four Compose projects for work: personal, work, sandbox and photos. Each holds one test service, and sandbox holds a test job. Photos was added on 29 Dec 2026 for the use case [De-dupe](de-dupe.md).
+- In photos, the de-dupe service and its view. The view is a small service given one folder, the pages de-dupe writes, read-only. It is published on this machine only, and the web server passes /de-dupe/ to it (30 Dec 2026).
 - A fifth Compose project, infrastructure, for what several use cases need. It holds the status page.
 - The web server, on the server itself: the one way in to everything Matthew looks at. Its front page lists the views. A new view is one entry in its settings file.
 - The NAS connector: a list of the NAS folders the server reaches, each read-only. A service is given a folder by one line. The list holds four now: the backup copies, the Photos folder, the earlier de-dupe scans, and the inbox. The inbox is the one folder the Operator can write to; no service can write to the NAS.

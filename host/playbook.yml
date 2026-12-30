@@ -408,6 +408,8 @@
           #   sudo dedupe compare <drive>   what on that drive is on the NAS already, and what is not
           #   sudo dedupe recheck [n]       read n (500) of the reused fingerprints again: do they match
           #   sudo dedupe stop <place>      stop a read. Reading it again carries on where it left off
+          #   sudo dedupe view              make the small pictures still to be made for each drive in
+          #                                 the dock, and write the pages shown at /de-dupe/
           # It starts the one service, de-dupe, in the photos Compose project. The service
           # is not left running: it does its work and goes.
           # Written by apply.sh from host/playbook.yml.
@@ -420,6 +422,9 @@
             [[ "${1:-}" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "Say which place: nas, or a drive's name as drives list shows it"; exit 1; }
           }
           running() { docker ps --filter "name=^de-dupe-read-$1\$" -q | grep -q .; }
+          # The service's image is Python with Pillow, built from the Dockerfile beside its settings.
+          # Built here when it is not there yet, or when that file has changed.
+          docker compose -f $C build -q de-dupe >/dev/null 2>&1 || { echo "STOPPED: the de-dupe service's image could not be built. To see why: sudo docker compose -f $C build de-dupe"; exit 1; }
           case "${1:-status}" in
             read)
               place "${2:-}"
@@ -440,6 +445,20 @@
             *)
               exec docker compose -f $C run --rm de-dupe python3 /app/dedupe.py "$@" ;;
           esac
+
+    # ---- the de-dupe view: serves the pages the de-dupe service writes ------
+    # docs/de-dupe.md, View. It is given the pages folder only, read-only.
+    - name: The folder the de-dupe service writes its pages to
+      ansible.builtin.file:
+        path: /srv/data/photos/de-dupe/page
+        state: directory
+        mode: '0755'
+
+    - name: The de-dupe view running
+      ansible.builtin.command: "docker compose -f {{ playbook_dir }}/../compose-projects/photos/compose.yml up -d de-dupe-view"
+      register: dedupe_view
+      changed_when: "'Started' in dedupe_view.stderr or 'Created' in dedupe_view.stderr"
+      ignore_errors: "{{ ansible_check_mode }}"
 
     # ---- the status page ---------------------------------------------------
     # The page is a service in the infrastructure Compose project

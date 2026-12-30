@@ -1,15 +1,19 @@
 # The de-dupe service: a running list of what is in the Photos folder on the NAS,
 # so a drive can be checked against it. docs/de-dupe.md.
-# Everything it is given is read-only, except its own data folder.
+# Everything it is given is read-only, except its own data folder. Its pages and small
+# pictures are written to page/ in that folder, which de-dupe-view serves.
 # It is run through the dedupe command (sudo dedupe status), not left running.
 services:
   de-dupe:
-    image: python:3.12-slim
+    # Python with Pillow, built from the Dockerfile beside this file.
+    build: .
+    image: vgt-1/de-dupe
     command: [python3, /app/dedupe.py, status]
     network_mode: none
     volumes:
       - /srv/data/photos/de-dupe:/data
       - ./dedupe.py:/app/dedupe.py:ro
+      - ./view.py:/app/view.py:ro
       - /etc/localtime:/etc/localtime:ro
       - /mnt/nas/photos:/nas/photos:ro
       - /mnt/nas/dedupescans:/nas/scans:ro

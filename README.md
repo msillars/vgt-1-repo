@@ -65,6 +65,7 @@ for it to go.
     sudo dedupe compare <drive> what on that drive is already on the NAS, and what is not
     sudo dedupe recheck         read 500 of the reused fingerprints again and see that they match
     sudo dedupe stop <place>    stop a read. Reading again carries on where it left off
+    sudo dedupe view            make the small pictures and write the pages shown at /de-dupe/
     sudo docker compose ls      the Compose projects Docker is running
 
 The rule: nothing is set up on the server by hand. Change the files, run

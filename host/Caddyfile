@@ -9,7 +9,7 @@
 # To add a view:
 #   1. In the service's compose.yml, publish it on this machine only:
 #        ports:
-#          - "127.0.0.1:8201:8080"
+#          - "127.0.0.1:8299:8080"
 #   2. Here, give it a path (marked below). In host/front-page.html, give
 #      it a line.
 #   3. ./apply.sh
@@ -25,8 +25,14 @@ http://:80 {
 
 	# --- views, by path ---------------------------------------------------
 	# handle_path /example/* {
-	# 	reverse_proxy 127.0.0.1:8201
+	# 	reverse_proxy 127.0.0.1:8299
 	# }
+
+	# The de-dupe view (docs/de-dupe.md): the pages the de-dupe service writes.
+	redir /de-dupe /de-dupe/
+	handle_path /de-dupe/* {
+		reverse_proxy 127.0.0.1:8201
+	}
 
 	# --- views on their own port ------------------------------------------
 	redir /status http://{host}:8100/

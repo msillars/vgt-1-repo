@@ -11,7 +11,7 @@
 #   6. drives: opened by one command, read-only, and only a service given
 #      one can see it
 #   7. de-dupe: its command is in place, it has no network, and the earlier
-#      scans are in its catalogue whole
+#      scans are in its catalogue whole; its view is given the pages only
 # Run: sudo ./check.sh
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -180,6 +180,17 @@ else
   else
     /usr/local/sbin/dedupe check-import >/dev/null 2>&1 && ok "the earlier scans are in the catalogue whole, row for row" || bad "the earlier scans are in the catalogue whole, row for row"
   fi
+fi
+# The view: one small service, given the pages and nothing else.
+V=photos-de-dupe-view-1
+docker compose -f compose-projects/photos/compose.yml up -d de-dupe-view >/dev/null 2>&1
+m=$(docker inspect -f '{{range .Mounts}}{{.Source}} {{.RW}};{{end}}' $V 2>/dev/null)
+[ "$m" = "/srv/data/photos/de-dupe/page false;" ] && ok "the de-dupe view is given the pages folder only, and cannot write to it" || bad "the de-dupe view is given the pages folder only, and cannot write to it (it has: $m)"
+[ -z "$(docker exec $V ls /nas /drives /data 2>/dev/null)" ] && ok "the de-dupe view cannot see the photos, the drives or the catalogue" || bad "the de-dupe view cannot see the photos, the drives or the catalogue"
+if [ ! -e /srv/data/photos/de-dupe/page/index.html ]; then
+  echo "SKIP  the de-dupe pages have not been written yet (sudo dedupe view)"
+else
+  curl -fsS -m 5 "http://${WEB_ADDRESS:-none}/de-dupe/" 2>/dev/null | grep -q "De-dupe" && ok "the de-dupe view answers through the web server (/de-dupe/)" || bad "the de-dupe view answers through the web server (/de-dupe/)"
 fi
 echo
 [ $fails = 0 ] && echo "ALL PASSED" || echo "$fails FAILED"
