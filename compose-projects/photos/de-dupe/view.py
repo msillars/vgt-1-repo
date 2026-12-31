@@ -8,9 +8,14 @@
 #   dedupe.py view          make the pictures still to be made for each drive in the dock, then write the pages
 #   dedupe.py view pages    write the pages only
 #
-# Each folder on the pages can be pressed: Bring in, Leave behind, Undo (31 Dec 2026). A press is
-# a small form. The view service writes it down (press.py) and the run it starts acts on it
-# (bring.py). The pages only say what the catalogue holds: what was asked and what happened.
+# A drive's page is in four parts, masters first (31 Dec 2026): masters not on the NAS; needs my
+# eye; made from a master; not counted as photos. A master is a camera raw or DNG. sort() says
+# which part each file is in, and is the one place that does.
+#
+# Each group on the pages can be pressed: Bring in, Leave behind, Undo (31 Dec 2026). A group is
+# the masters, or the files that need an eye, in one real folder of the drive; and all the masters
+# on a drive are one more. A press is a small form. The view service writes it down (press.py)
+# and the run it starts acts on it (bring.py). The pages only say what the catalogue holds.
 import collections, datetime, hashlib, html, io, os, struct, time, urllib.parse
 
 DATA = os.environ.get('DEDUPE_DATA', '/data')
@@ -18,7 +23,7 @@ DRIVES = os.environ.get('DEDUPE_DRIVES', '/drives')
 PAGE = os.path.join(DATA, 'page')
 PICTURES = os.path.join(PAGE, 'pictures')
 SIZE = 640               # the longest side of a small picture, in pixels
-SHOWN = 5                # pictures shown for a folder on the drive's page; the rest are behind a count
+SHOWN = 5                # pictures shown for a group on the drive's page; the rest are behind a count
 
 # How a file gets its kind: by its type (Matthew, 30 Dec 2026). A sidecar file (XMP, THM)
 # follows the photo or film of the same name beside it.
@@ -63,6 +68,123 @@ def kinds_for(paths):
         else:
             out[p] = plain_kind(e)
     return out
+
+# ---- the four parts ----------------------------------------------------------
+# What a master is, for de-dupe (Matthew, 31 Dec 2026): a camera raw or DNG. A JPG, TIF, PSD or
+# HEIC with no raw of its name on the drive or the NAS might be a master and needs his eye; with
+# one, it was made from a master. A DNG inside a Lightroom folder (one ending .lrdata) is not a
+# master: it is a Smart Preview, named by a code, and is counted only.
+PIC = {'.jpg', '.jpeg', '.tif', '.tiff', '.psd', '.heic'}
+EDIT = {'.tif', '.tiff', '.psd'}       # made from a master by editing it, not by exporting it
+GRAPHIC = {'.png', '.gif', '.bmp'}
+ALL = 'All masters'                    # the one group that is every master on a drive
+PART_ORDER = {'masters': 0, 'eye': 1, 'made': 2, 'not': 3}
+NOT_ORDER = ['Lightroom Smart Previews', 'Other Lightroom files', 'Pieces of a disk image',
+             'Graphics (PNG, GIF, BMP)', 'Music', 'Films', 'Work', 'Other']
+MADE = 'Made from a master'
+
+
+def in_lightroom(path):
+    return '.lrdata/' in path.lower()
+
+
+def in_disk_image(path):
+    return '.sparsebundle/' in path.lower()
+
+
+def stem_of(path):
+    return os.path.splitext(os.path.basename(path))[0].lower()
+
+
+def folder_of(path):
+    # The folder a file is actually in, however deep.
+    return os.path.dirname(path) or '(the top of the drive)'
+
+
+def key_of(part, folder):
+    # The name a group is known by: on the page, in a decision, and in the log of presses.
+    return ('Masters: ' if part == 'masters' else 'Needs my eye: ') + folder
+
+
+def nas_raws(c):
+    # Every camera raw and DNG on the NAS, by its name without the ending.
+    out = collections.defaultdict(list)
+    for r in c.execute("select path, size, modified from files where place='nas' and present=1"):
+        if ext_of(r[0]) in RAW and not in_lightroom(r[0]):
+            out[stem_of(r[0])].append((r[0], r[1], r[2]))
+    return out
+
+
+def sort(c, place, nas=None):
+    # Every different file on the drive that is not on the NAS, each in exactly one part.
+    nas = nas_raws(c) if nas is None else nas
+    on_drive = [r[0] for r in c.execute('select path from files where place=? and present=1', (place,))]
+    raw_here = set(stem_of(p) for p in on_drive if ext_of(p) in RAW and not in_lightroom(p))
+    film_here = set(os.path.splitext(p)[0].lower() for p in on_drive if ext_of(p) in KINDS['Films'])
+
+    def has_raw(p):
+        return stem_of(p) in raw_here or stem_of(p) in nas
+
+    found, beside = [], {}
+    for r in c.execute('select path, size, hash from not_on_nas where place=? order by path', (place,)).fetchall():
+        p, e, what = r[0], ext_of(r[0]), None
+        if in_lightroom(p):
+            part, what = 'not', NOT_ORDER[0] if 'smart previews.lrdata/' in p.lower() else NOT_ORDER[1]
+        elif in_disk_image(p):
+            part, what = 'not', NOT_ORDER[2]
+        elif e in SIDECAR:
+            part = None                 # it goes where the file beside it goes: below
+        elif e in RAW:
+            part = 'masters'
+        elif e in PIC:
+            part = 'made' if has_raw(p) else 'eye'
+        elif e in GRAPHIC:
+            part, what = 'not', NOT_ORDER[3]
+        else:
+            part, what = 'not', plain_kind(e)
+        if part in ('masters', 'eye'):
+            b = os.path.splitext(p)[0].lower()
+            if beside.get(b) != 'masters':
+                beside[b] = part
+        found.append([p, r[1] or 0, r[2], part, what])
+    for f in found:
+        if f[3] is None:
+            b = os.path.splitext(f[0])[0].lower()
+            if b in beside:
+                f[3] = beside[b]        # a sidecar travels with its master, or with what needs an eye
+            elif has_raw(f[0]):
+                f[3] = 'made'           # its master is on the NAS already, or elsewhere on the drive
+            elif b in film_here:
+                f[3], f[4] = 'not', 'Films'
+            else:
+                f[3], f[4] = 'not', 'Other'
+    out, seen = [], set()
+    for p, size, h, part, what in sorted(found, key=lambda f: (PART_ORDER[f[3]], f[0])):
+        if h in seen:
+            continue                    # a further copy on this drive of a file already counted
+        seen.add(h)
+        out.append(dict(path=p, size=size, hash=h, part=part, what=what, folder=folder_of(p), sidecar=ext_of(p) in SIDECAR))
+    return out
+
+
+def members(c, place, key, items=None):
+    # The files a group holds. All masters leaves out any folder of masters that was left behind.
+    items = sort(c, place) if items is None else items
+    if key == ALL:
+        left = set(r[0] for r in c.execute("select folder from decisions where place=? and decision='leave behind'", (place,)))
+        return [i for i in items if i['part'] == 'masters' and key_of('masters', i['folder']) not in left]
+    return [i for i in items if i['part'] in ('masters', 'eye') and key_of(i['part'], i['folder']) == key]
+
+
+def in_inbox(c):
+    # The fingerprint of every file a Bring in has put in the inbox, from any drive.
+    return set(r[0] for r in c.execute("select hash from brought where state='in the inbox'"))
+
+
+def outstanding(c, place, key):
+    # The files of a group that are not in the inbox yet.
+    have = in_inbox(c)
+    return [i for i in members(c, place, key) if i['hash'] not in have]
 
 
 def n(x):
@@ -259,16 +381,16 @@ def make_pictures(c, say=print):
         with c:
             c.execute('insert or replace into drives values (?,?,?)',
                       (place, st.f_blocks * st.f_frsize, datetime.datetime.now().isoformat(timespec='seconds')))
-        kinds = kinds_for([r[0] for r in c.execute('select path from files where place=? and present=1', (place,))])
+        # Pictures are made for the first three parts. What is not counted as photos is counted only.
         todo = {}
-        for r in c.execute('select path, hash from not_on_nas where place=? order by path', (place,)):
-            if kinds.get(r['path']) == 'Photos' and ext_of(r['path']) in MAKEABLE and r['hash'] not in todo:
-                todo[r['hash']] = r['path']
+        for i in sort(c, place):
+            if i['part'] != 'not' and ext_of(i['path']) in MAKEABLE:
+                todo[i['hash']] = i['path']
         have = dict(c.execute('select hash, state from pictures').fetchall())
         wanted = [(h, p) for h, p in todo.items()
                   if not (have.get(h) == 'none' or (have.get(h) == 'made' and os.path.exists(picture_path(h))))]
         already += len(todo) - len(wanted)
-        say(place + ': ' + n(len(todo)) + ' different photos not on the NAS, ' + n(len(wanted)) + ' pictures to make')
+        say(place + ': ' + n(len(todo)) + ' different pictures not on the NAS, ' + n(len(wanted)) + ' pictures to make')
         for i, (h, p) in enumerate(wanted, 1):
             t = time.time()
             try:
@@ -298,91 +420,127 @@ def gather(c):
     places = [dict(r) for r in c.execute("select * from places where name<>'nas' order by started, name")]
     hashes = {p['name']: set(r[0] for r in c.execute(
         'select hash from files where place=? and present=1 and hash is not null', (p['name'],))) for p in places}
-    nas_names = collections.defaultdict(collections.Counter)      # a file name without its ending: the endings the NAS holds
-    for r in c.execute("select path from files where place='nas' and present=1"):
-        stem, e = os.path.splitext(os.path.basename(r[0]))
-        nas_names[stem.lower()][e.lower()] += 1
+    nas = nas_raws(c)
     pics = dict(c.execute('select hash, state from pictures').fetchall())
     whys = dict(c.execute("select hash, why from pictures where state='none'").fetchall())
     cap = dict(c.execute('select name, capacity from drives').fetchall())
     decided = {(r['place'], r['folder']): dict(r) for r in c.execute('select * from decisions')}
-    not_brought = collections.defaultdict(list)
-    for r in c.execute("select place, path, why from brought where state='not brought in' order by path"):
-        not_brought[(r['place'], top(r['path']))].append((r['path'], r['why']))
+    have = in_inbox(c)
+    not_brought = {(r['place'], r['path']): r['why'] for r in c.execute("select place, path, why from brought where state='not brought in'")}
     drives = []
     for p in places:
         name = p['name']
         d = dict(name=name, dock=in_dock(name), state=p['state'], read=p['finished'], capacity=capacity_text(cap.get(name)),
-                 time_machine='Backups.backupdb' in (p['left_out'] or ''), folders=[], other=collections.Counter(),
-                 other_bytes=0, compare=None)
+                 time_machine='Backups.backupdb' in (p['left_out'] or ''), groups=[], all=None, made=None, nots=[],
+                 parts=collections.Counter(), masters=0, compare=None, masters_missing=0, eye_missing=0, photos_missing=0, pending=0)
         rows = c.execute('select path, size, modified from files where place=? and present=1', (name,)).fetchall()
         kinds = kinds_for([r['path'] for r in rows])
         modified = {r['path']: r['modified'] for r in rows}
         d['files'] = len(rows)
         d['bytes'] = sum(r['size'] or 0 for r in rows)
         d['by_kind'] = collections.Counter(kinds.values())
-        in_folder = collections.Counter(top(r['path']) for r in rows)
         cmp_ = c.execute('select * from compares where place=?', (name,)).fetchone()
         if cmp_:
             d['compare'] = dict(cmp_)
             d['stale'] = cmp_['place_read'] != p['finished']
-            folders = {}
-            for r in c.execute('select path, size, hash, copies from not_on_nas where place=? order by path', (name,)):
-                if kinds.get(r['path']) != 'Photos':
-                    d['other'][kinds.get(r['path'], 'Other')] += 1
-                    d['other_bytes'] += r['size'] or 0
-                    continue
-                f = folders.setdefault(top(r['path']), dict(name=top(r['path']), files=0, bytes=0, types=collections.Counter(), items={}))
-                f['files'] += 1
-                f['bytes'] += r['size'] or 0
-                f['types'][ext_of(r['path'])] += 1
-                if r['hash'] not in f['items']:
-                    f['items'][r['hash']] = dict(hash=r['hash'], path=r['path'], size=r['size'], modified=modified.get(r['path']),
-                                                 picture=pics.get(r['hash']) == 'made' and os.path.exists(picture_path(r['hash'])),
-                                                 why=whys.get(r['hash']))
-            for f in folders.values():
-                f['on_drive'] = in_folder[f['name']]
+            groups, nots = {}, {}
+            made = dict(name=MADE, files=0, bytes=0, edits=[], others=[], sidecars=0,
+                        page='folder-' + name + '-' + hashlib.sha1(MADE.encode()).hexdigest()[:10] + '.html')
+            for i in sort(c, name, nas):
+                d['parts'][i['part']] += 1
+                i['modified'] = modified.get(i['path'])
+                i['picture'] = pics.get(i['hash']) == 'made' and os.path.exists(picture_path(i['hash']))
+                i['why'] = whys.get(i['hash'])
+                i['inbox'] = i['hash'] in have
+                i['nas'] = nas.get(stem_of(i['path']), []) if i['part'] == 'masters' and not i['sidecar'] else []
+                if i['part'] == 'not':
+                    x = nots.setdefault(i['what'], [0, 0])
+                    x[0] += 1
+                    x[1] += i['size']
+                elif i['part'] == 'made':
+                    made['files'] += 1
+                    made['bytes'] += i['size']
+                    if i['sidecar']:
+                        made['sidecars'] += 1
+                    else:
+                        made['edits' if ext_of(i['path']) in EDIT else 'others'].append(i)
+                else:
+                    key = key_of(i['part'], i['folder'])
+                    f = groups.setdefault(key, dict(name=key, part=i['part'], folder=i['folder'], files=0, bytes=0,
+                                                    types=collections.Counter(), items={}))
+                    f['files'] += 1
+                    f['bytes'] += i['size']
+                    f['types'][ext_of(i['path'])] += 1
+                    f['items'][i['hash']] = i
+                    if i['part'] == 'masters' and not i['sidecar']:
+                        d['masters'] += 1
+            for f in groups.values():
                 f['elsewhere'] = {o: sum(1 for h in f['items'] if h in hashes[o]) for o in hashes if o != name}
                 f['elsewhere'] = {o: v for o, v in f['elsewhere'].items() if v}
-                stems = set(os.path.splitext(os.path.basename(i['path']))[0].lower() for i in f['items'].values()
-                            if ext_of(i['path']) not in SIDECAR)
-                f['same_name'] = sum(1 for s in stems if s in nas_names)
-                f['same_name_types'] = collections.Counter()
-                for s in stems:
-                    f['same_name_types'].update(nas_names.get(s, {}))
+                f['same_name'] = sum(1 for i in f['items'].values() if i['nas'])
+                f['new_name'] = sum(1 for i in f['items'].values() if not i['nas'] and not i['sidecar'])
                 f['page'] = 'folder-' + name + '-' + hashlib.sha1(f['name'].encode()).hexdigest()[:10] + '.html'
                 f['token'] = token(name, f['name'])
                 f['decision'] = decided.get((name, f['name']))
-                f['failed'] = not_brought.get((name, f['name']), [])
-            d['folders'] = sorted(folders.values(), key=lambda f: (where(f) == 'left behind', -f['bytes'], f['name']))
-            d['photos_missing'] = sum(f['files'] for f in d['folders'] if where(f) in ('not decided', 'not brought in', 'part brought in'))
-            d['pending'] = sum(1 for f in d['folders'] if where(f) in ('asked', 'being brought in'))
-            d['photos_different'] = len(set(h for f in d['folders'] for h in f['items']))
+                f['failed'] = sorted((i['path'], not_brought[(name, i['path'])]) for i in f['items'].values() if (name, i['path']) in not_brought)
+            # Masters before what needs an eye. In each: what is left behind last; folders holding a
+            # master whose name the NAS does not have before the rest; then biggest first.
+            d['groups'] = sorted(groups.values(), key=lambda f: (PART_ORDER[f['part']], where(f) == 'left behind',
+                                                                 f['part'] == 'masters' and not f['new_name'], -f['bytes'], f['name']))
+            masters = [f for f in d['groups'] if f['part'] == 'masters']
+            if masters:
+                taken = [f for f in masters if where(f) != 'left behind']
+                a = dict(name=ALL, part='masters', all=True, folder=None, folders=len(taken), types=collections.Counter(),
+                         items={h: i for f in taken for h, i in f['items'].items()}, elsewhere={}, same_name=0)
+                a['files'] = len(a['items'])
+                a['bytes'] = sum(i['size'] for i in a['items'].values())
+                a['token'] = token(name, ALL)
+                a['decision'] = decided.get((name, ALL))
+                a['failed'] = []
+                d['all'] = a
+            d['made'] = made
+            d['nots'] = [(w, nots[w][0], nots[w][1]) for w in NOT_ORDER if w in nots]
+
+            def waiting(f):
+                if where(f) not in ('not decided', 'not brought in', 'part brought in'):
+                    return 0
+                return sum(1 for i in f['items'].values() if not i['inbox'])
+            d['masters_missing'] = sum(waiting(f) for f in masters)
+            d['eye_missing'] = sum(waiting(f) for f in d['groups'] if f['part'] == 'eye')
+            d['photos_missing'] = d['masters_missing'] + d['eye_missing']
+            d['pending'] = sum(1 for f in d['groups'] + ([d['all']] if d['all'] else []) if where(f) in ('asked', 'being brought in'))
         drives.append(d)
     return drives
 
 
 def token(place, folder):
-    # The mark a press carries for a folder. It is not the folder's name, so a press holds no text of anyone's.
+    # The mark a press carries for a group. It is not the group's name, so a press holds no text of anyone's.
     return hashlib.sha1((place + chr(10) + folder).encode()).hexdigest()[:16]
 
 
 def where(f):
-    # Where a folder stands: not decided, asked, being brought in, in the inbox, part brought in,
-    # not brought in, or left behind.
+    # Where a group stands: not decided, asked, being brought in, in the inbox, part brought in,
+    # not brought in, or left behind. In the inbox is said of the files themselves: a group is
+    # there when every file of it is, whichever press or drive put them there.
     d = f.get('decision')
-    return d['state'] if d else 'not decided'
+    s = d['state'] if d else None
+    if s in ('asked', 'being brought in', 'left behind'):
+        return s
+    if f['items'] and all(i['inbox'] for i in f['items'].values()):
+        return 'in the inbox'
+    if s in ('part brought in', 'not brought in'):
+        return s
+    return 'not decided'
 
 
 def presses_for(d, f):
-    # The presses a folder offers now. Bring in needs the drive in the dock.
+    # The presses a group offers now. Bring in needs the drive in the dock. All masters is brought
+    # in or not; to leave masters behind, leave their folder behind.
     w = where(f)
-    if w == 'left behind':
+    if w in ('left behind', 'asked'):
         return ['undo']
-    if w == 'asked':
-        return ['undo']
-    if w in ('not decided', 'not brought in', 'part brought in'):
-        return (['bring-in'] if d['dock'] else []) + (['leave-behind'] if w != 'part brought in' else [])
+    if w in ('not decided', 'not brought in', 'part brought in') and f['items']:
+        return (['bring-in'] if d['dock'] else []) + (['leave-behind'] if w != 'part brought in' and not f.get('all') else [])
     return []
 
 
@@ -390,12 +548,14 @@ BUTTON = {'bring-in': 'Bring in', 'leave-behind': 'Leave behind', 'undo': 'Undo'
 
 
 def state_block(d, f, back):
-    # What the page says about a folder, and the presses it offers.
+    # What the page says about a group, and the presses it offers.
     w = where(f)
     dec = f.get('decision') or {}
     said = dec.get('said') or ''
+    there = sum(1 for i in f['items'].values() if i['inbox'])
     if w == 'not decided':
-        pill, note = '<span class="pill no">Not decided</span>', ''
+        pill = '<span class="pill no">Not decided</span>'
+        note = (n(there) + ' of ' + n(len(f['items'])) + ' in the inbox already.') if there else ''
     elif w == 'asked':
         pill, note = '<span class="pill now">Bring in: asked</span>', 'It starts by itself.'
     elif w == 'being brought in':
@@ -403,8 +563,8 @@ def state_block(d, f, back):
         note = 'This page says more as it goes.'
     elif w == 'in the inbox':
         pill = '<span class="pill ok">In the inbox and checked</span><span class="pill now">Not yet in Photos</span>'
-        note = (said + ' ' + day_time(dec.get('at')) + '. It is in the inbox on the NAS under ' + d['name']
-                + '. Move it into Photos on the NAS; when the NAS has been read again it leaves this list.')
+        note = ((said + ' ' + day_time(dec.get('at')) + '. ') if dec.get('state') == 'in the inbox' and said else '') \
+            + 'In the inbox on the NAS. Move it into Photos on the NAS; when the NAS has been read again it leaves this list.'
     elif w == 'part brought in':
         pill, note = '<span class="pill now">Part brought in</span>', said
     elif w == 'not brought in':
@@ -420,12 +580,6 @@ def state_block(d, f, back):
         note = (note + ' ' if note else '') + 'To bring it in, plug the drive in.'
     return ('<div class="act"><div>' + pill + '</div>' + forms + '</div>'
             + ('<div class="mut">' + esc(note) + '</div>' if note else ''))
-
-
-def top(path):
-    # The folder a file is listed under: its first two levels, as the compare lists them.
-    parts = path.split('/')
-    return '/'.join(parts[:min(2, len(parts) - 1)]) or '(the top of the drive)'
 
 
 def types_text(types, most=4):
@@ -492,13 +646,15 @@ def photos_pill(d):
         return '<span class="pill now">Being read, or stopped part way</span>'
     if not d['compare']:
         return '<span class="pill now">Photos: read, not compared yet</span>'
-    if d['photos_missing']:
-        return '<span class="pill now">Photos: review ' + n(d['photos_missing']) + '</span>'
+    if d['masters_missing']:
+        return '<span class="pill now">Masters: ' + n(d['masters_missing']) + ' to bring in</span>'
     if d.get('pending'):
         return '<span class="pill now">Photos: being brought in</span>'
-    if d['folders']:
-        return '<span class="pill now">Photos: every folder decided, not yet all on the NAS</span>'
-    return '<span class="pill ok">Photos: all on the NAS</span>'
+    if d['eye_missing']:
+        return '<span class="pill now">Needs my eye: ' + n(d['eye_missing']) + '</span>'
+    if d['groups']:
+        return '<span class="pill now">Photos: decided, not yet all on the NAS</span>'
+    return '<span class="pill ok">Masters: all on the NAS</span>'
 
 
 def drive_card(d, chosen):
@@ -512,7 +668,15 @@ def drive_card(d, chosen):
             + photos_pill(d) + '<br>' + kinds + '</a>')
 
 
-def thumb(i, big=False):
+def stamp(ts):
+    try:
+        m = datetime.datetime.fromtimestamp(ts)
+        return str(m.day) + m.strftime(' %b %Y')
+    except (TypeError, ValueError, OSError):
+        return ''
+
+
+def thumb(i, big=False, mark=''):
     name = os.path.basename(i['path'])
     if i['picture']:
         src = 'pictures/' + i['hash'][:2] + '/' + i['hash'] + '.jpg'
@@ -521,27 +685,40 @@ def thumb(i, big=False):
         cell = '<div class="th" title="' + esc(i['why'] or '') + '">' + esc(ext_of(i['path'])[1:].upper() or 'file') + '<br>no picture</div>'
     if not big:
         return cell
-    when = ''
-    if i['modified']:
-        m = datetime.datetime.fromtimestamp(i['modified'])
-        when = ' · ' + str(m.day) + m.strftime(' %b %Y')
-    return '<div>' + cell + '<div class="cap">' + esc(name) + esc(when) + '</div></div>'
+    when = stamp(i['modified'])
+    cap = '<div class="cap">' + esc(mark) + esc(name) + esc(' · ' + when if when else '') + esc(' · ' + size_text(i['size'])) + '</div>'
+    if i.get('nas'):
+        p, size, mod = i['nas'][0]
+        more = len(i['nas']) - 1
+        text = 'On the NAS: ' + p + ', ' + size_text(size) + (', ' + stamp(mod) if stamp(mod) else '') + ((' and ' + n(more) + ' more of this name') if more else '')
+        cap += '<div class="cap" style="white-space:normal" title="' + esc(text) + '">' + esc(text) + '</div>'
+    return '<div>' + cell + cap + '</div>'
 
 
-def folder_line(f):
-    line = files(f['files']) + ', ' + size_text(f['bytes']) + ': ' + types_text(f['types'])
+def group_line(f):
+    line = files(f['files']) + ', ' + size_text(f['bytes']) + (': ' + types_text(f['types']) if f['types'] else '')
     extra = []
-    if f['files'] > len(f['items']):
-        extra.append(n(len(f['items'])) + ' different, the rest further copies on this drive')
     for o, v in sorted(f['elsewhere'].items()):
         extra.append(('all' if v == len(f['items']) else n(v)) + ' also on ' + o)
     if f['same_name']:
-        extra.append('the NAS has files of the same name for ' + n(f['same_name']) + ' (' + types_text(f['same_name_types']) + ')')
+        extra.append('the NAS has a raw of the same name for ' + n(f['same_name']) + ', a different file each time')
     return line + ('. ' + '. '.join(x[0].upper() + x[1:] for x in extra) + '.' if extra else '.')
+
+
+def group_card(d, f, back):
+    items = shown(f)
+    more = len(items) - SHOWN
+    cells = ''.join(thumb(i) for i in items[:SHOWN])
+    if more > 0:
+        cells += '<a class="th" href="' + link(f['page']) + '">+' + n(more) + '</a>'
+    return ('<div class="card"><a href="' + link(f['page']) + '" style="font-weight:500">' + esc(f['folder']) + '</a>'
+            '<div class="mut">' + esc(group_line(f)) + '</div>' + state_block(d, f, back)
+            + '<div class="g6">' + cells + '</div></div>')
 
 
 def drive_page(d, drives):
     name = d['name']
+    back = 'drive-' + name + '.html'
     here = [x for x in drives if x['dock'] == d['dock']]
     out = ['<div class="lab">' + ('Drives in the dock' if d['dock'] else 'Drives on the shelf') + '</div>',
            '<div class="drives">' + ''.join(drive_card(x, name) for x in here) + '</div>']
@@ -556,38 +733,73 @@ def drive_page(d, drives):
     steps = [('Read', 'ok' if read_ok else 'now'),
              ('Compared', 'ok' if compared else ('now' if read_ok else 'no')),
              ('Review', 'now' if compared and d['photos_missing'] else ('ok' if compared else 'no')),
-             ('Bring in', 'no' if not compared or d['photos_missing'] else ('now' if d['folders'] else 'ok')),
+             ('Bring in', 'no' if not compared or d['photos_missing'] else ('now' if d['groups'] else 'ok')),
              ('Photos done', 'no'), ('Label and shelve', 'no')]
     out.append('<div class="steps" style="margin:10px 0">' + ' → '.join(
         '<span class="pill ' + s + '">' + t + '</span>' for t, s in steps) + '</div>')
     out.append('<div class="mut">Photos done and Label and shelve are not built yet.</div>')
     if cmp_:
+        parts = d['parts']
         out.append('<p>' + n(cmp_['on_nas']) + ' already on the NAS. ' + n(cmp_['not_on_nas']) + ' not on the NAS ('
                    + n(cmp_['different']) + ' different files, ' + size_text(cmp_['different_bytes']) + '). '
                    + n(cmp_['empty']) + ' empty.</p>')
+        out.append('<p class="mut" id="parts">Of the ' + n(sum(parts.values())) + ' different files not on the NAS: '
+                   + n(parts['masters']) + ' are masters and their sidecars, ' + n(parts['eye']) + ' need my eye, '
+                   + n(parts['made']) + ' were made from a master, ' + n(parts['not']) + ' are not counted as photos.</p>')
         out.append('<div class="mut">Compared ' + esc(day_time(cmp_['compared'])) + ', with the NAS as read ' + esc(day_time(cmp_['nas_read']))
                    + ('. THE DRIVE HAS BEEN READ AGAIN SINCE: compare it again.' if d.get('stale') else '.') + '</div>')
-        out.append('<div class="lab">Photos not on the NAS, biggest first</div><div class="grid">')
-        for f in d['folders']:
-            items = shown(f)
-            more = len(items) - SHOWN
-            cells = ''.join(thumb(i) for i in items[:SHOWN])
-            if more > 0:
-                cells += '<a class="th" href="' + link(f['page']) + '">+' + n(more) + '</a>'
-            out.append('<div class="card"><a href="' + link(f['page']) + '" style="font-weight:500">' + esc(f['name']) + '</a>'
-                       '<div class="mut">' + esc(folder_line(f)) + '</div>' + state_block(d, f, 'drive-' + name + '.html')
-                       + '<div class="g6">' + cells + '</div></div>')
-        if not d['folders']:
-            out.append('<div class="card">Every photo on this drive is on the NAS already.</div>')
-        if d['other']:
-            out.append('<div class="card"><span style="font-weight:500">Not photos</span><div class="mut">'
-                       + files(sum(d['other'].values())) + ', ' + size_text(d['other_bytes']) + ', not on the NAS in the Photos folder: '
-                       + ', '.join(n(d['other'][k]) + ' ' + k.lower() for k in ORDER if d['other'][k])
-                       + '. These kinds have no home on the NAS to compare with yet.</div></div>')
+
+        masters = [f for f in d['groups'] if f['part'] == 'masters']
+        eyes = [f for f in d['groups'] if f['part'] == 'eye']
+        out.append('<div class="lab">1. Masters not on the NAS</div>')
+        out.append('<div class="mut">A master is a camera raw or DNG. Its sidecar travels with it. '
+                   + n(d['masters']) + (' master' if d['masters'] == 1 else ' masters') + ' in ' + n(len(masters))
+                   + (' folder' if len(masters) == 1 else ' folders') + '. Folders with a master whose name the NAS does not have come first.</div>')
+        out.append('<div class="grid" style="margin-top:8px">')
+        if d['all']:
+            a = d['all']
+            out.append('<div class="card"><span style="font-weight:500">All masters on this drive</span>'
+                       '<div class="mut">' + esc(files(a['files']) + ', ' + size_text(a['bytes']) + ', in ' + n(a['folders'])
+                                                  + (' folder' if a['folders'] == 1 else ' folders')
+                                                  + '. A folder that is left behind is not taken.') + '</div>'
+                       + state_block(d, a, back) + '</div>')
+        for f in masters:
+            out.append(group_card(d, f, back))
+        if not masters:
+            out.append('<div class="card">Every master on this drive is on the NAS already.</div>')
+        out.append('</div>')
+
+        out.append('<div class="lab">2. Needs my eye</div>')
+        out.append('<div class="mut">A JPG, TIF, PSD or HEIC with no raw of its name on this drive or on the NAS. It might be a master.</div>')
+        out.append('<div class="grid" style="margin-top:8px">')
+        for f in eyes:
+            out.append(group_card(d, f, back))
+        if not eyes:
+            out.append('<div class="card">Nothing on this drive needs an eye.</div>')
+        out.append('</div>')
+
+        m = d['made']
+        out.append('<div class="lab">3. Made from a master</div><div class="grid">')
+        if m['files']:
+            out.append('<div class="card"><a href="' + link(m['page']) + '" style="font-weight:500">' + esc(files(m['files']) + ', ' + size_text(m['bytes'])) + '</a>'
+                       '<div class="mut">' + esc(n(len(m['edits'])) + ' edited TIFs and PSDs, listed first. ' + n(len(m['others'])) + ' JPGs and HEICs. '
+                                                  + n(m['sidecars']) + ' sidecars whose master is not in part 1. '
+                                                  'Each has a raw of its name on this drive or on the NAS. That is matched by name only: '
+                                                  'two different shots that share a name would be here wrongly. Nothing here can be pressed yet.') + '</div></div>')
+        else:
+            out.append('<div class="card">Nothing made from a master is missing from the NAS.</div>')
+        out.append('</div>')
+
+        out.append('<div class="lab">4. Not counted as photos</div><div class="card">')
+        out.append('<div class="mut">Counted only. Not shown as pictures, and not brought in from this page.</div>')
+        for w, count, size in d['nots']:
+            out.append('<div class="row"><span>' + esc(w) + '</span><span class="mut">' + esc(files(count) + ', ' + size_text(size)) + '</span></div>')
+        if not d['nots']:
+            out.append('<div class="row"><span>Nothing</span></div>')
         out.append('</div>')
     elif read_ok:
         out.append('<p class="card">Read, and waiting to be compared with the NAS: sudo dedupe compare ' + esc(name) + '</p>')
-    out.append('<div class="lab">What is on it, by kind</div><div class="card">')
+    out.append('<div class="lab">What is on the whole drive, by kind</div><div class="card">')
     for k in ORDER:
         if k == 'Photos':
             state = photos_pill(d)
@@ -612,17 +824,43 @@ def shown(f):
     return [i for i in items if i['picture']] + [i for i in items if not i['picture']]
 
 
-def folder_page(d, f):
+def group_page(d, f):
     items = shown(f)
     out = ['<a href="drive-' + link(d['name']) + '.html">← ' + esc(d['name']) + '</a>',
            '<h1>' + esc(f['name']) + '</h1>',
-           '<div class="mut">' + esc(folder_line(f)) + ' The folder holds ' + files(f['on_drive']) + ' on the drive.</div>',
+           '<div class="mut">' + esc(group_line(f)) + '</div>',
            state_block(d, f, f['page']),
-           ''.join('<div class="mut">Not brought in: ' + esc(p) + ' (' + esc(w or '') + ')</div>' for p, w in f['failed']),
-           '<div class="g4">' + ''.join(thumb(i, big=True) for i in items) + '</div>',
-           '<div class="mut" style="margin-top:12px">' + n(len(items)) + ' shown. Tap a picture to see it larger.</div>']
+           ''.join('<div class="mut">Not brought in: ' + esc(p) + ' (' + esc(w or '') + ')</div>' for p, w in f['failed'])]
+    first = [i for i in items if not i.get('nas')]
+    second = [i for i in items if i.get('nas')]
+    if first:
+        out.append('<div class="g4">' + ''.join(thumb(i, big=True) for i in first) + '</div>')
+    if second:
+        out.append('<div class="lab">The NAS has a raw of the same name: ' + n(len(second)) + '. A different file each time</div>')
+        out.append('<div class="mut">Under each: the file of that name on the NAS, with its size and date, to compare.</div>')
+        out.append('<div class="g4">' + ''.join(thumb(i, big=True) for i in second) + '</div>')
+    out.append('<div class="mut" style="margin-top:12px">' + n(len(items)) + ' shown. Tap a picture to see it larger.</div>')
     return shell('De-dupe: ' + f['name'], 'In the dock' if d['dock'] else 'On the shelf', '\n'.join(out),
                  again=where(f) in ('asked', 'being brought in'))
+
+
+def made_page(d):
+    m = d['made']
+    order = lambda items: [i for i in items if i['picture']] + [i for i in items if not i['picture']]
+    out = ['<a href="drive-' + link(d['name']) + '.html">← ' + esc(d['name']) + '</a>',
+           '<h1>' + esc(MADE) + '</h1>',
+           '<div class="mut">' + esc(files(m['files']) + ', ' + size_text(m['bytes']) + ', on ' + d['name']
+                                      + ' and not on the NAS. Each has a raw of its name on this drive or on the NAS, matched by name only. '
+                                      'Nothing here can be pressed yet.') + '</div>']
+    if m['edits']:
+        out.append('<div class="lab">Edits: ' + n(len(m['edits'])) + ' edited TIFs and PSDs</div>')
+        out.append('<div class="g4">' + ''.join(thumb(i, big=True, mark='Edit · ') for i in order(m['edits'])) + '</div>')
+    if m['others']:
+        out.append('<div class="lab">' + n(len(m['others'])) + ' JPGs and HEICs</div>')
+        out.append('<div class="g4">' + ''.join(thumb(i, big=True) for i in order(m['others'])) + '</div>')
+    if m['sidecars']:
+        out.append('<div class="mut" style="margin-top:12px">And ' + n(m['sidecars']) + ' sidecars whose master is not in part 1, not shown.</div>')
+    return shell('De-dupe: ' + MADE, 'In the dock' if d['dock'] else 'On the shelf', '\n'.join(out))
 
 
 def list_page(drives, dock):
@@ -644,21 +882,22 @@ def write_pages(c, say=print):
     pages = {'shelf.html': list_page(drives, False)}
     for d in drives:
         pages['drive-' + d['name'] + '.html'] = drive_page(d, drives)
-        for f in d['folders']:
-            pages[f['page']] = folder_page(d, f)
+        for f in d['groups']:
+            pages[f['page']] = group_page(d, f)
+        if d['made'] and d['made']['files']:
+            pages[d['made']['page']] = made_page(d)
     docked = [d for d in drives if d['dock']]
     # The front of the view is the drive in hand: the first drive in the dock that has something to review.
     first = next((d for d in docked if d.get('photos_missing')), docked[0] if docked else None)
     pages['index.html'] = pages['drive-' + first['name'] + '.html'] if first else list_page(drives, True)
     os.makedirs(PAGE, exist_ok=True)
     # The presses the pages offer now. The view service takes no other (press.py), and the run a
-    # press starts looks a folder up by its mark here (bring.py).
-    offer = [(p, d['name'], f) for d in drives for f in d['folders'] for p in presses_for(d, f)]
+    # press starts looks a group up by its mark here (bring.py).
+    pressable = [(d, f) for d in drives for f in d['groups'] + ([d['all']] if d['all'] else [])]
     with c:
         c.execute('delete from offered')
-        c.executemany('insert or replace into offered values (?,?,?)',
-                      [(f['token'], d['name'], f['name']) for d in drives for f in d['folders']])
-    pages['offered.txt'] = ''.join(p + ' ' + f['token'] + chr(10) for p, _, f in offer)
+        c.executemany('insert or replace into offered values (?,?,?)', [(f['token'], d['name'], f['name']) for d, f in pressable])
+    pages['offered.txt'] = ''.join(p + ' ' + f['token'] + chr(10) for d, f in pressable for p in presses_for(d, f))
     for name, text in pages.items():
         tmp = os.path.join(PAGE, name + '.new')
         with open(tmp, 'w', encoding='utf-8') as f:
@@ -667,6 +906,11 @@ def write_pages(c, say=print):
     for old in os.listdir(PAGE):
         if old.endswith('.html') and old not in pages:
             os.remove(os.path.join(PAGE, old))
+    for d in drives:
+        if d['compare']:
+            say(d['name'] + ': ' + n(d['masters']) + ' masters and ' + n(d['parts']['masters'] - d['masters']) + ' sidecars with them; '
+                + n(d['parts']['eye']) + ' need my eye; ' + n(d['parts']['made']) + ' made from a master; '
+                + n(d['parts']['not']) + ' not counted as photos; ' + n(sum(d['parts'].values())) + ' different files not on the NAS')
     say(n(len(pages) - 1) + ' pages written for ' + n(len(drives)) + ' drives ('
         + n(len(docked)) + ' in the dock). They are at /de-dupe/ on the home server.')
 

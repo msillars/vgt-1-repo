@@ -3,10 +3,11 @@
 # The view writes each press down as one line (press.py). This reads the lines it has not
 # handled yet, and does what each one says:
 #
-#   Bring in       copy that folder's missing photos, and the sidecar files beside them,
+#   Bring in       copy that group's files (the masters in one folder and the sidecars beside
+#                  them; or what needs an eye in one folder; or every master on the drive)
 #                  from the drive into the inbox on the NAS, then read each one back from
 #                  the inbox and check it against its fingerprint
-#   Leave behind   record that the folder is being left on the drive on purpose
+#   Leave behind   record that the group is being left on the drive on purpose
 #   Undo           take back a Leave behind, or a Bring in that has not started
 #
 # Add only. It never overwrites a file, and nothing in this file deletes: a file already
@@ -73,7 +74,7 @@ def take_in(c):
         if not m:
             outcome = 'refused: not a press'
         elif not o:
-            outcome = 'refused: not a folder on the page'
+            outcome = 'refused: not on the page'
         else:
             outcome = decide(c, what, place, folder)
         with c:
@@ -85,7 +86,7 @@ def take_in(c):
 def decide(c, what, place, folder):
     d = c.execute('select decision, state from decisions where place=? and folder=?', (place, folder)).fetchone()
     waiting = d and d['decision'] == 'bring in' and d['state'] in ('asked', 'being brought in')
-    done = d and d['decision'] == 'bring in' and d['state'] == 'in the inbox'
+    done = d and d['decision'] == 'bring in' and d['state'] == 'in the inbox' and not view.outstanding(c, place, folder)
     with c:
         if what == 'bring-in':
             if waiting:
@@ -152,14 +153,9 @@ def copy_and_check(src, dest, want):
 
 
 def wanted(c, place, folder):
-    # The folder's photos, and the sidecar files beside them, that are not on the NAS: each different file once.
-    kinds = view.kinds_for([r[0] for r in c.execute('select path from files where place=? and present=1', (place,))])
-    seen, out = set(), []
-    for r in c.execute('select path, size, hash from not_on_nas where place=? order by path', (place,)):
-        if view.top(r['path']) == folder and kinds.get(r['path']) == 'Photos' and r['hash'] not in seen:
-            seen.add(r['hash'])
-            out.append((r['path'], r['size'] or 0, r['hash']))
-    return out
+    # The files of the group that are not on the NAS, each different file once: masters and the
+    # sidecars beside them, or what needs an eye, in one folder; or every master on the drive.
+    return [(i['path'], i['size'], i['hash']) for i in view.members(c, place, folder)]
 
 
 def in_inbox_already(c, place, path, h, size):
