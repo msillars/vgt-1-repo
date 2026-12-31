@@ -143,8 +143,8 @@ a=$(cat /srv/data/infrastructure/status/alive 2>/dev/null || echo 0)
 
 echo "--- 5. The web server"
 W=${WEB_ADDRESS:-none}
-curl -fsS -m 5 "http://$W/" 2>/dev/null | grep -q "Home server" && ok "the front page answers on the web server's one address ($W)" || bad "the front page answers on the web server's one address ($W)"
-curl -fsS -m 5 "http://$W:8100/health" 2>/dev/null | grep -q UP && ok "the status page answers through the web server (port 8100)" || bad "the status page answers through the web server (port 8100)"
+curl -fsS -m 5 "http://$W/" 2>/dev/null | grep "Home server" >/dev/null && ok "the front page answers on the web server's one address ($W)" || bad "the front page answers on the web server's one address ($W)"
+curl -fsS -m 5 "http://$W:8100/health" 2>/dev/null | grep UP >/dev/null && ok "the status page answers through the web server (port 8100)" || bad "the status page answers through the web server (port 8100)"
 curl -s -m 5 -o /dev/null -w '%{redirect_url}' "http://$W/status" 2>/dev/null | grep -q ":8100/" && ok "the path /status leads to the status page" || bad "the path /status leads to the status page"
 open=$(ss -ltnpH | grep caddy | awk '{print $4}' | grep -v '^127\.0\.0\.1:2019$' | sort -u | tr '\n' ' ')
 [ "$open" = "$W:80 $W:8100 " ] && ok "the web server is open on that address and no other" || bad "the web server is open on that address and no other (open on: $open)"
@@ -196,7 +196,8 @@ if [ ! -e /srv/data/photos/de-dupe/page/index.html ]; then
   echo "SKIP  the de-dupe pages have not been written yet (sudo dedupe view)"
 else
   U="http://${WEB_ADDRESS:-none}/de-dupe"
-  curl -fsS -m 5 "$U/" 2>/dev/null | grep -q "De-dupe" && ok "the de-dupe view answers through the web server (/de-dupe/)" || bad "the de-dupe view answers through the web server (/de-dupe/)"
+  # The whole page is read before it is looked at: stopping at the first match cuts a large page off, and that reads as a failure (31 Dec 2026).
+  curl -fsS -m 5 "$U/" 2>/dev/null | grep "De-dupe" >/dev/null && ok "the de-dupe view answers through the web server (/de-dupe/)" || bad "the de-dupe view answers through the web server (/de-dupe/)"
   before=$(stat -c %s $Q 2>/dev/null)
   r1=$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H "Origin: http://${WEB_ADDRESS:-none}" --data 'what=bring-in&folder=0000000000000000' "$U/press")
   r2=$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H "Origin: http://${WEB_ADDRESS:-none}" --data 'what=delete&folder=0000000000000000' "$U/press")
