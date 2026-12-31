@@ -492,6 +492,10 @@ def gather(c):
                 taken = [f for f in masters if where(f) != 'left behind']
                 a = dict(name=ALL, part='masters', all=True, folder=None, folders=len(taken), types=collections.Counter(),
                          items={h: i for f in taken for h, i in f['items'].items()}, elsewhere={}, same_name=0)
+                for i in a['items'].values():
+                    a['types'][ext_of(i['path'])] += 1
+                a['same_name'] = sum(1 for i in a['items'].values() if i['nas'])
+                a['page'] = 'folder-' + name + '-' + hashlib.sha1(ALL.encode()).hexdigest()[:10] + '.html'
                 a['files'] = len(a['items'])
                 a['bytes'] = sum(i['size'] for i in a['items'].values())
                 a['token'] = token(name, ALL)
@@ -705,6 +709,13 @@ def group_line(f):
     return line + ('. ' + '. '.join(x[0].upper() + x[1:] for x in extra) + '.' if extra else '.')
 
 
+def all_line(a):
+    line = files(a['files']) + ', ' + size_text(a['bytes']) + ', in ' + n(a['folders']) + (' folder' if a['folders'] == 1 else ' folders') + ': ' + types_text(a['types'])
+    if a['same_name']:
+        line += '. The NAS has a raw of the same name for ' + n(a['same_name']) + ', a different file each time'
+    return line + '. A folder that is left behind is not taken.'
+
+
 def group_card(d, f, back):
     items = shown(f)
     more = len(items) - SHOWN
@@ -758,11 +769,14 @@ def drive_page(d, drives):
         out.append('<div class="grid" style="margin-top:8px">')
         if d['all']:
             a = d['all']
-            out.append('<div class="card"><span style="font-weight:500">All masters on this drive</span>'
-                       '<div class="mut">' + esc(files(a['files']) + ', ' + size_text(a['bytes']) + ', in ' + n(a['folders'])
-                                                  + (' folder' if a['folders'] == 1 else ' folders')
-                                                  + '. A folder that is left behind is not taken.') + '</div>'
-                       + state_block(d, a, back) + '</div>')
+            items = shown(a)
+            more = len(items) - SHOWN
+            cells = ''.join(thumb(i) for i in items[:SHOWN])
+            if more > 0:
+                cells += '<a class="th" href="' + link(a['page']) + '">+' + n(more) + '</a>'
+            out.append('<div class="card"><a href="' + link(a['page']) + '" style="font-weight:500">All masters on this drive</a>'
+                       '<div class="mut">' + esc(all_line(a)) + '</div>'
+                       + state_block(d, a, back) + '<div class="g6">' + cells + '</div></div>')
         for f in masters:
             out.append(group_card(d, f, back))
         if not masters:
@@ -828,7 +842,7 @@ def group_page(d, f):
     items = shown(f)
     out = ['<a href="drive-' + link(d['name']) + '.html">← ' + esc(d['name']) + '</a>',
            '<h1>' + esc(f['name']) + '</h1>',
-           '<div class="mut">' + esc(group_line(f)) + '</div>',
+           '<div class="mut">' + esc(all_line(f) if f.get('all') else group_line(f)) + '</div>',
            state_block(d, f, f['page']),
            ''.join('<div class="mut">Not brought in: ' + esc(p) + ' (' + esc(w or '') + ')</div>' for p, w in f['failed'])]
     first = [i for i in items if not i.get('nas')]
@@ -882,7 +896,7 @@ def write_pages(c, say=print):
     pages = {'shelf.html': list_page(drives, False)}
     for d in drives:
         pages['drive-' + d['name'] + '.html'] = drive_page(d, drives)
-        for f in d['groups']:
+        for f in d['groups'] + ([d['all']] if d['all'] else []):
             pages[f['page']] = group_page(d, f)
         if d['made'] and d['made']['files']:
             pages[d['made']['page']] = made_page(d)

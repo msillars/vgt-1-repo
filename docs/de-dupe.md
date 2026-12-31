@@ -77,7 +77,7 @@ How it is made. The de-dupe service makes a small picture (640 pixels on its lon
 
 ### Presses
 
-Each group has up to three buttons (31 Dec 2026). A group is the masters in one folder, or what needs an eye in one folder. All the masters on a drive are one more group, with Bring in and Undo only; it does not take a folder that was left behind.
+Each group has up to three buttons (31 Dec 2026). A group is the masters in one folder, or what needs an eye in one folder. All the masters on a drive are one more group, with Bring in and Undo only; it does not take a folder that was left behind. Its card has pictures like every other, and opens a page of every master on the drive.
 
 - **Bring in.** Copies the group's files into the inbox, under the drive's name and the folder's own path, and checks each one. Offered only while the drive is in the dock. Refused if the folder will not fit on the NAS with 2 GB to spare.
 - **Leave behind.** Records that the group is left on the drive on purpose.
