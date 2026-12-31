@@ -122,11 +122,13 @@ Agreed 31 Dec 2026, before they were built. In the test environment, with made-u
 | 6 | Met. All passed, 63 lines in the test environment, where the lines that need the NAS are skipped as before. Eight lines are new |
 | 7 | Met. With too little room: refused, nothing copied, and the page says why. With the drive not plugged in: the page offers Leave behind only, a Bring in sent all the same is refused by the view, and one put in the file by hand is refused by the run |
 
-Not proven there, because the NAS and the drives were made up: the copy over the link to the real inbox, the time a real folder takes, and the time the pages take to be written again from the real catalogue. A browser was stood in for by a tool that sends what a browser sends. The log is on the Mac: ~/vgt-1-build/test/presses-2.log.
+On the server, 31 Dec 2026. The acceptance test passed, 84 lines. Matthew pressed Bring in on QuickExports/HivePhotos from photos-150gb: 12 files were copied into the inbox, each read back and matching its fingerprint, 15 seconds from the press to the pages being written again. He saw the page and the inbox and said it works for now. Not perfect, in his words: the folders contain a jumble of things, there are JPGs I don't want mixed up with camera raws, DNGs and other types of originals. What a folder on the page holds, and so what one press takes, is the next thing to design.
+
+Not proven in the test environment, because the NAS and the drives were made up: the copy over the link to the real inbox, the time a real folder takes, and the time the pages take to be written again from the real catalogue. A browser was stood in for by a tool that sends what a browser sends. The log is on the Mac: ~/vgt-1-build/test/presses-2.log.
 
 ## Where it stands
 
-Built in pieces, each proven and live before the next. Live on 30 Dec 2026: everything up to the view, and the view itself. Presses on the view (Bring in, Leave behind, Undo) were built and proven in the test environment on 31 Dec 2026. Not yet there: a record that a drive is finished, and naming, reading and comparing a new drive from the page.
+Built in pieces, each proven and live before the next. Live on 30 Dec 2026: everything up to the view, and the view itself. Presses on the view (Bring in, Leave behind, Undo) are live since 31 Dec 2026. Not yet there: a record that a drive is finished, and naming, reading and comparing a new drive from the page.
 
 | Piece | Where it stands |
 |---|---|
@@ -136,7 +138,7 @@ Built in pieces, each proven and live before the next. Live on 30 Dec 2026: ever
 | Comparing a drive with the NAS: what is on the NAS already and what is not, by fingerprint | Live, 30 Dec 2026 |
 | The check of 500: fingerprints reused from the earlier scans, read again and matched | Live, 30 Dec 2026 |
 | The view: small pictures, the pages, and the service that serves them | Live, 30 Dec 2026. A first draft. The acceptance test passed on the server that evening |
-| Presses on the view: Bring in through the inbox with its check, Leave behind, Undo | Proven in the test environment, 31 Dec 2026. Proven on the server once Matthew has applied it and pressed Bring in on a real folder |
+| Presses on the view: Bring in through the inbox with its check, Leave behind, Undo | Live, 31 Dec 2026. Matthew: works for now, not perfect (below) |
 | Keeping the NAS list current each night, and reporting to the status page | Not built |
 
 ### What was proven on the server, 30 Dec 2026
