@@ -47,35 +47,51 @@ Exact copies only for now: an edited or re-saved version of a photo counts as a 
 
 ## View
 
-A first draft, 30 Dec 2026. Each folder on it can be pressed since 31 Dec 2026. It is at /de-dupe/ on the home server, from Matthew's own devices, and has a line on the front page.
+A first draft, 30 Dec 2026. It can be pressed since 31 Dec 2026. The drive page was rebuilt in four parts, masters first, on 31 Dec 2026. It is at /de-dupe/ on the home server, from Matthew's own devices, and has a line on the front page.
 
 It follows the drive in hand and what to do next, not the service's functions. Two ways in, In the dock and On the shelf, and three kinds of page:
 
-1. **A drive.** The drives beside it, in the dock or on the shelf. Where this drive is in its journey. What on it is not on the NAS, by folder, biggest first, each folder with a few small pictures and the rest behind a count. For each folder: how many of its files are also on another drive, and whether the NAS holds files of the same name (an original whose JPG export is on the NAS shows here). What is on the drive by kind. What to write on its label. Whether it can be wiped.
-2. **A folder, as pictures.** Every different file in the folder that is not on the NAS, as a small picture with its name and date. A picture opens larger.
+1. **A drive.** The drives beside it, in the dock or on the shelf. Where this drive is in its journey. Then what on it is not on the NAS, in four parts (below). What is on the whole drive by kind. What to write on its label. Whether it can be wiped.
+2. **A group, as pictures.** Every different file of one group, as a small picture with its name, date and size. A picture opens larger. Part 3 has one such page for the drive.
 3. **The shelf.** Every drive that has been read and is not plugged in. Its page is the same drive page, from the ledger: the pictures stay after the drive is unplugged.
 
-How a file gets its kind: by its type (Matthew, 30 Dec 2026). Camera originals and pictures are photos; then music, films, work and other. A sidecar file (XMP, THM) follows the photo or film of the same name beside it. Only photos have a home on the NAS to compare with so far.
+### The four parts of a drive page
 
-How it is made. The de-dupe service makes a small picture (640 pixels on its longest side) of each different photo not on the NAS, while the drive is in the dock, and keeps it by fingerprint, so a file on two drives is made once. A camera original carries a picture of itself, which is used; a TIF or JPG is shrunk. A file no picture can be made from is named. The service then writes the pages as plain files in its data folder. A second small service, de-dupe-view, is given that one folder, read-only, and serves it through the web server. It cannot see the photos, the drives, the NAS or the catalogue. The pages are written again by each compare and by sudo dedupe view.
+Agreed by Matthew, 31 Dec 2026. His words: I want to find any masters not on the NAS and put them there.
+
+What a master is, for de-dupe: a camera raw or DNG. A DNG inside a Lightroom folder (one ending .lrdata) is not a master: it is a Smart Preview, named by a code, and only Lightroom's catalogue can say which shot it belongs to.
+
+1. **Masters not on the NAS.** Every master the NAS does not have, grouped by the folder it is actually in, however deep. A sidecar (XMP, THM) beside a master travels with it. Folders holding a master whose name the NAS does not have come first. Where the NAS has a raw of the same name, a different file, it is listed after the others with the NAS file's place, size and date under it.
+2. **Needs my eye.** A JPG, TIF, PSD or HEIC with no raw of its name on this drive or on the NAS. It might be a master. It waits there until Matthew reviews it.
+3. **Made from a master.** A JPG, TIF, PSD or HEIC that has a raw of its name on this drive or on the NAS. Edited TIFs and PSDs are listed first and marked as edits. A sidecar whose master is not in part 1 is counted here. Nothing in this part can be pressed until exports are decided.
+4. **Not counted as photos.** Counts only: Lightroom Smart Previews, other Lightroom files, pieces of a disk image (a folder ending .sparsebundle, such as an old Time Machine backup), graphics (PNG, GIF, BMP), music, films, work and other. Not shown as pictures and not brought in from the page.
+
+Every different file not on the NAS is in exactly one part, and the four add up to the compare's count. A file on the drive more than once is counted once, in the first of its folders by name.
+
+Known: a raw of its name is matched by name only. A renamed export lands in part 2, the safe side. Two different shots that share a name can land in part 3 wrongly. The count is on the page so it can be spot-checked.
+
+
+How a file gets its kind, for the count of the whole drive: by its type (Matthew, 30 Dec 2026). Camera originals and pictures are photos; then music, films, work and other. A sidecar file (XMP, THM) follows the photo or film of the same name beside it. Only photos have a home on the NAS to compare with so far.
+
+How it is made. The de-dupe service makes a small picture (640 pixels on its longest side) of each different file in the first three parts, while the drive is in the dock, and keeps it by fingerprint, so a file on two drives is made once. A camera original carries a picture of itself, which is used; a TIF or JPG is shrunk. A file no picture can be made from is named. The service then writes the pages as plain files in its data folder. A second small service, de-dupe-view, is given that one folder, read-only, and serves it through the web server. It cannot see the photos, the drives, the NAS or the catalogue. The pages are written again by each compare and by sudo dedupe view.
 
 ### Presses
 
-Each folder that is not on the NAS has up to three buttons (31 Dec 2026).
+Each group has up to three buttons (31 Dec 2026). A group is the masters in one folder, or what needs an eye in one folder. All the masters on a drive are one more group, with Bring in and Undo only; it does not take a folder that was left behind.
 
-- **Bring in.** Copies the folder's missing photos and their sidecars into the inbox, under the drive's name and the folder's own path, and checks each one. Offered only while the drive is in the dock. Refused if the folder will not fit on the NAS with 2 GB to spare.
-- **Leave behind.** Records that the folder is left on the drive on purpose.
+- **Bring in.** Copies the group's files into the inbox, under the drive's name and the folder's own path, and checks each one. Offered only while the drive is in the dock. Refused if the folder will not fit on the NAS with 2 GB to spare.
+- **Leave behind.** Records that the group is left on the drive on purpose.
 - **Undo.** Takes back a Leave behind, or a Bring in that has not started. It cannot take files out of the inbox: nothing on the server removes anything from the NAS.
 
-The page says where each folder stands: not decided; asked; being brought in, so many of so many; in the inbox and checked, not yet in Photos; part brought in or not brought in, with why and each file named; or left behind.
+The page says where each group stands: not decided; asked; being brought in, so many of so many; in the inbox and checked, not yet in Photos; part brought in or not brought in, with why and each file named; or left behind. In the inbox is said of the files themselves: a group shows as in the inbox when every file of it is there, whichever press or drive put it there, and says how many are there when only some are.
 
-What a Bring in takes (Matthew, 31 Dec 2026): photos and the sidecar files beside them. Not the app files and text in the same folder.
+What a Bring in takes (Matthew, 31 Dec 2026): on masters, the masters and the sidecars beside them; on what needs an eye, those files and their sidecars. Never the app files and text in the same folder, and never what is in parts 3 and 4.
 
 How a press is taken, chosen by Matthew on 30 Dec 2026 and built on 31 Dec 2026. A press is a choice from a list, not text that gets run: one of three words, and the mark of a folder the de-dupe service itself put on the page. The view service, de-dupe-view, writes it down as one line in one file, which is all it can write. It takes a press only from the page itself, not from another site open in the browser, and only one the pages offer at that moment. A press written down starts one run of the de-dupe service that is given the inbox for writing (de-dupe-bring-in). That run has no network, adds to the inbox only, and goes when its work is done. The page has no login: anything on Matthew's own devices can press.
 
 Not covered, known: after files are moved from the inbox into Photos, the NAS has to be read again (sudo dedupe read nas) and the drive compared again before the folder leaves the page. If the same folder is brought in from a second drive after the move and before that read, it is copied a second time.
 
-Guesses in the draft, not yet tested with Matthew: the decision is per folder, not per picture; five pictures for a folder with the rest behind a count; a folder is the first two levels of the path, as the compare lists it; the NAS having files of the same name is matched by name only.
+Guesses in the draft, not yet tested with Matthew: five pictures for a group with the rest behind a count. No longer guesses: the decision is per group, and a group is the real folder (31 Dec 2026).
 
 ## Where it lives
 
@@ -126,6 +142,28 @@ On the server, 31 Dec 2026. The acceptance test passed, 84 lines. Matthew presse
 
 Not proven in the test environment, because the NAS and the drives were made up: the copy over the link to the real inbox, the time a real folder takes, and the time the pages take to be written again from the real catalogue. A browser was stood in for by a tool that sends what a browser sends. The log is on the Mac: ~/vgt-1-build/test/presses-2.log.
 
+### Proven when, for the drive page in four parts
+
+Agreed 31 Dec 2026, before it was built. In the test environment, with made-up files, except the sixth.
+
+1. Every file not on the NAS is in exactly one part, and the four counts add up to the compare's total.
+2. The masters list matches a separate count of raws and DNGs not on the NAS.
+3. A JPG with a raw of its name goes to part 3, and without one to part 2. A PNG goes to part 4. A DNG inside a Lightroom folder is not a master. A TIF or PSD in part 3 is listed first and marked as an edit.
+4. Bring in on a masters group takes its masters and sidecars only. All masters takes them all. The earlier proofs hold: add only, every fingerprint checked.
+5. The acceptance test passes.
+6. Matthew looks at the real drives and the masters lists look right.
+
+| Of the six | Result in the test environment, 31 Dec 2026 |
+|---|---|
+| 1 | Met. A made-up drive of 33 files: 29 different files not on the NAS went 12, 4, 4 and 9 into the four parts, each once and none left out, the same 29 the compare gives. A second drive: 8, 1, 0, 0 for its 9 |
+| 2 | Met. The page counts 11 masters on the first drive and 8 on the second. Counted apart from the files themselves, with find and sha256sum: 11 and 8 |
+| 3 | Met. A JPG and a TIF with a raw of their name went to part 3, the TIF listed before the JPG and marked Edit. A JPG and a HEIC without one went to part 2. A PNG, a piece of a disk image and a DNG inside a Lightroom folder went to part 4. A DNG outside one is a master. Two masters three levels down are two groups, by their real folders. A master whose name the NAS has is listed after the rest with the NAS file's place, size and date |
+| 4 | Met. Bring in on the masters of one folder put its 8 masters and the 1 sidecar beside a master in the inbox, and nothing else from the folder. All masters took the masters left, copied none twice, and did not take a folder left behind; after Undo it was offered again and took the one left. Bring in on what needs an eye took those 3 files only. Every file in the inbox was read again with another tool and matches, date kept; nothing left the inbox; the made-up Photos folder and both drives were unchanged. A press for something not on the page, from another site, or Leave behind on All masters was refused and not written down. With the drive unplugged, no Bring in is offered |
+| 5 | Met. All passed, 63 lines in the test environment, where the lines that need the NAS are skipped as before. No line is new: the view service, the settings and what each service is given did not change |
+| 6 | Matthew's, on the server |
+The log is on the Mac: ~/vgt-1-build/test/masters-2.log, with vm-masters.sh, mac-masters.sh and mk-masters.py.
+
+
 ## Where it stands
 
 Built in pieces, each proven and live before the next. Live on 30 Dec 2026: everything up to the view, and the view itself. Presses on the view (Bring in, Leave behind, Undo) are live since 31 Dec 2026. Not yet there: a record that a drive is finished, and naming, reading and comparing a new drive from the page.
@@ -139,6 +177,7 @@ Built in pieces, each proven and live before the next. Live on 30 Dec 2026: ever
 | The check of 500: fingerprints reused from the earlier scans, read again and matched | Live, 30 Dec 2026 |
 | The view: small pictures, the pages, and the service that serves them | Live, 30 Dec 2026. A first draft. The acceptance test passed on the server that evening |
 | Presses on the view: Bring in through the inbox with its check, Leave behind, Undo | Live, 31 Dec 2026. Matthew: works for now, not perfect (below) |
+| The drive page in four parts, masters first | Proven in the test environment, 31 Dec 2026. Live once Matthew has applied it and looked at the real drives |
 | Keeping the NAS list current each night, and reporting to the status page | Not built |
 
 ### What was proven on the server, 30 Dec 2026
