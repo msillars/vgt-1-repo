@@ -46,6 +46,15 @@ LEFT_OUT = {'@eaDir': 'made by the NAS', '#recycle': 'made by the NAS', '#snapsh
             'Backups.backupdb': 'a Time Machine backup, not read yet'}
 
 
+def lightroom_cache(folder):
+    # A folder Lightroom keeps beside its catalogue, ending .lrdata: previews it makes for itself
+    # and can remake. Thousands of small files and no originals, so a read leaves it out (31 Dec 2026).
+    # Smart Previews are not left out: they are smaller copies of the originals, and can be the
+    # only copy left of a photo whose original has gone.
+    f = folder.lower()
+    return f.endswith('.lrdata') and not f.endswith('smart previews.lrdata')
+
+
 def kind_of(path):
     p = '/' + path
     name = os.path.basename(path)
@@ -228,7 +237,9 @@ def list_place(folder):
         keep = []
         for x in sorted(dirs):
             why = LEFT_OUT.get(x) or ('made by a Mac' if x.startswith('.HFS+ Private') else None)
-            if why:
+            if lightroom_cache(x):
+                left['Lightroom preview folders (a cache Lightroom makes for itself and can remake)'] += 1
+            elif why:
                 left['folders called ' + x.strip() + ' (' + why + ')'] += 1
             else:
                 keep.append(x)
