@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # De-dupe: a running list of what is in the Photos folder on the NAS, so a drive
 # can be checked against it quickly. docs/de-dupe.md.
-# It only reads photos. It never changes, moves or deletes one.
+# It only reads photos. It never changes, moves or deletes one. The one thing it adds to is the
+# inbox on the NAS, and only in the run a press starts (bring.py).
 #
 #   dedupe.py import         bring in the earlier scans, whole
 #   dedupe.py check-import   prove the earlier scans are in the catalogue, row for row
@@ -11,6 +12,8 @@
 #   dedupe.py progress       how far each read has got
 #   dedupe.py status         what the catalogue holds
 #   dedupe.py view [pages]   make the small pictures still to be made, and write the pages (view.py)
+#   dedupe.py act            act on the presses written down by the view. Only in the run given the
+#                            inbox for writing, de-dupe-bring-in (bring.py)
 import collections, datetime, hashlib, os, random, signal, sqlite3, stat, sys, time
 
 DATA = os.environ.get('DEDUPE_DATA', '/data')
@@ -621,5 +624,13 @@ if __name__ == '__main__':
         c = catalogue()
         view.cmd_view(c, only_pages=len(sys.argv) > 2 and sys.argv[2] == 'pages')
         safe_copy(c)
+    elif what == 'act':
+        try:
+            import bring
+        except ImportError:
+            sys.exit('STOPPED: presses are acted on only in the run that is given the inbox for writing: sudo dedupe act')
+        c = catalogue()
+        bring.cmd_act(c)
+        safe_copy(c)
     else:
-        sys.exit('Usage: dedupe import | check-import | read <place> | compare <drive> | recheck [how many] | progress | status | view [pages]')
+        sys.exit('Usage: dedupe import | check-import | read <place> | compare <drive> | recheck [how many] | progress | status | view [pages] | act')

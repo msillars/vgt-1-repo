@@ -416,8 +416,11 @@
           #   sudo dedupe stop <place>      stop a read. Reading it again carries on where it left off
           #   sudo dedupe view              make the small pictures still to be made for each drive in
           #                                 the dock, and write the pages shown at /de-dupe/
+          #   sudo dedupe act               act on the presses written down by the view. A press
+          #                                 starts this by itself (dedupe-press.path below)
           # It starts the one service, de-dupe, in the photos Compose project. The service
-          # is not left running: it does its work and goes.
+          # is not left running: it does its work and goes. act is the one run that is given
+          # the inbox for writing: de-dupe-bring-in, the same service with that one difference.
           # Written by apply.sh from host/playbook.yml.
           [ "$(id -u)" = 0 ] || { echo "Run with sudo: sudo dedupe $*"; exit 1; }
           for f in /mnt/nas/photos /mnt/nas/dedupescans /mnt/naswrite/photosinbox; do
@@ -444,6 +447,10 @@
               place "${2:-}"
               if running "$2"; then docker stop -t 60 "de-dupe-read-$2" >/dev/null; echo "Reading $2 has stopped. sudo dedupe read $2 carries on where it left off"
               else echo "$2 is not being read"; fi ;;
+            act)
+              if docker ps --filter 'name=^de-dupe-act$' -q | grep -q .; then echo "Presses are being acted on already."; exit 0; fi
+              docker rm -f de-dupe-act >/dev/null 2>&1
+              exec docker compose -f $C run -T --rm --name de-dupe-act de-dupe-bring-in python3 /app/dedupe.py act ;;
             progress)
               r=$(docker ps --filter name=^de-dupe-read- | awk 'NR>1 {print $NF}' | sed 's/^de-dupe-read-//' | tr '\n' ' ')
               echo "Being read now: ${r:-nothing}"
@@ -452,13 +459,65 @@
               exec docker compose -f $C run --rm de-dupe python3 /app/dedupe.py "$@" ;;
           esac
 
-    # ---- the de-dupe view: serves the pages the de-dupe service writes ------
-    # docs/de-dupe.md, View. It is given the pages folder only, read-only.
+    # ---- the de-dupe view: serves the pages the de-dupe service writes, and takes a press ----
+    # docs/de-dupe.md, View. It is given the pages folder, read-only, and one
+    # file it can write: each press, one line. A press written there starts
+    # the run that acts on it.
     - name: The folder the de-dupe service writes its pages to
       ansible.builtin.file:
         path: /srv/data/photos/de-dupe/page
         state: directory
         mode: '0755'
+
+    - name: The folder for the file presses are written down in
+      ansible.builtin.file:
+        path: /srv/data/photos/de-dupe/presses
+        state: directory
+        mode: '0755'
+
+    # Made once and never replaced: the view is given this very file.
+    - name: The one file the de-dupe view can write, each press one line
+      ansible.builtin.copy:
+        dest: /srv/data/photos/de-dupe/presses/requests
+        content: ""
+        force: false
+        owner: "65534"
+        group: "65534"
+        mode: '0644'
+
+    - name: A press written down starts the run that acts on it
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/dedupe-press.path
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=A press on the de-dupe view has been written down
+
+          [Path]
+          PathChanged=/srv/data/photos/de-dupe/presses/requests
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: The run that acts on a press
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/dedupe-press.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=The de-dupe service acts on the presses written down (docs/de-dupe.md)
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/sbin/dedupe act
+
+    - name: A press is watched for
+      ignore_errors: "{{ ansible_check_mode }}"
+      ansible.builtin.systemd:
+        name: dedupe-press.path
+        enabled: true
+        state: started
+        daemon_reload: true
 
     - name: The de-dupe view running
       ansible.builtin.command: "docker compose -f {{ playbook_dir }}/../compose-projects/photos/compose.yml up -d de-dupe-view"

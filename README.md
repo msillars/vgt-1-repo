@@ -66,6 +66,7 @@ for it to go.
     sudo dedupe recheck         read 500 of the reused fingerprints again and see that they match
     sudo dedupe stop <place>    stop a read. Reading again carries on where it left off
     sudo dedupe view            make the small pictures and write the pages shown at /de-dupe/
+    sudo dedupe act             act on the presses written down by the view. A press starts this by itself
     sudo docker compose ls      the Compose projects Docker is running
 
 The rule: nothing is set up on the server by hand. Change the files, run
@@ -199,9 +200,10 @@ host/Caddyfile, put in place by apply.sh.
 ## The NAS connector
 
 How this server reaches folders on the NAS. The rule (28 Dec 2026, changed
-29 Dec 2026): each folder is named here, one at a time, and is read-only.
-This server has no account on the NAS. No service writes to the NAS. The
-one exception is the inbox, which the Operator can write to.
+29 and 31 Dec 2026): each folder is named here, one at a time, and is
+read-only. This server has no account on the NAS. The one exception is the
+inbox: the Operator can write to it, and so can one run of one service,
+the run a press on the de-dupe view starts (below).
 
 - The folders are a list at the top of host/playbook.yml, nas_folders. One
   entry is one folder, read-only, at /mnt/nas/<name>. Then ./apply.sh.
@@ -230,6 +232,12 @@ and /mnt/naswrite can be entered by root only. So the Operator, with sudo,
 can copy files in, and no other login can reach it. A service may be given
 it read-only, to check what has landed:
       - /mnt/naswrite/photosinbox:/nas/photosinbox:ro
+One service is given it for writing: de-dupe-bring-in, in the photos Compose
+project (31 Dec 2026). It is the de-dupe service with that one difference.
+It is not left running: a press written down by the de-dupe view starts it
+(dedupe-press.path, in host/playbook.yml), it adds the files to the inbox,
+checks each one, and goes. It never overwrites or removes a file. The
+acceptance test proves no other service has the NAS for writing.
 The inbox is its own shared folder on the NAS, outside Photos, so nothing
 in it is in the source of truth, or synced anywhere, until Matthew moves it
 into Photos on the NAS.

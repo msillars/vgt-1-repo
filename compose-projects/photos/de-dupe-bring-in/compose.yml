@@ -1,0 +1,19 @@
+# The run a press starts: the de-dupe service, given the inbox for writing. docs/de-dupe.md.
+# It is the one thing on this server that can write to the NAS, and only into the inbox:
+# it adds files there and never overwrites, changes or removes one (bring.py).
+# It is not left running, and nothing starts it but a press written down by the view
+# (sudo dedupe act does the same by hand). It has no network. The drives are read-only.
+services:
+  de-dupe-bring-in:
+    image: vgt-1/de-dupe
+    command: [python3, /app/dedupe.py, act]
+    network_mode: none
+    volumes:
+      - /srv/data/photos/de-dupe:/data
+      - ../de-dupe/dedupe.py:/app/dedupe.py:ro
+      - ../de-dupe/view.py:/app/view.py:ro
+      - ./bring.py:/app/bring.py:ro
+      - /etc/localtime:/etc/localtime:ro
+      - /mnt/naswrite/photosinbox:/nas/photosinbox
+      - /mnt/drives:/drives:ro,rslave
+    restart: 'no'

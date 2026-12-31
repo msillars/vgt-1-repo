@@ -8,7 +8,9 @@
 #   dedupe.py view          make the pictures still to be made for each drive in the dock, then write the pages
 #   dedupe.py view pages    write the pages only
 #
-# A first draft (30 Dec 2026): it only shows. Nothing on the page can be pressed yet.
+# Each folder on the pages can be pressed: Bring in, Leave behind, Undo (31 Dec 2026). A press is
+# a small form. The view service writes it down (press.py) and the run it starts acts on it
+# (bring.py). The pages only say what the catalogue holds: what was asked and what happened.
 import collections, datetime, hashlib, html, io, os, struct, time, urllib.parse
 
 DATA = os.environ.get('DEDUPE_DATA', '/data')
@@ -115,6 +117,28 @@ def tables(c):
         create table if not exists drives (
             name text primary key, capacity integer, seen text
         );
+        -- The folders on the pages now, each with the mark a press carries.
+        create table if not exists offered (
+            token text primary key, place text, folder text
+        );
+        -- Every press written down by the view, by its line in that file, and what was done about it.
+        create table if not exists presses (
+            line integer primary key, at text, what text, token text, place text, folder text,
+            outcome text, handled text
+        );
+        -- What has been decided for a folder: bring in, or leave behind. No row: not decided.
+        create table if not exists decisions (
+            place text not null, folder text not null, decision text, state text, said text, at text,
+            total integer, done integer, bytes integer,
+            primary key (place, folder)
+        );
+        -- Each file a Bring in dealt with: in the inbox (and where), or not brought in (and why).
+        create table if not exists brought (
+            place text not null, path text not null, hash text, size integer, state text, why text,
+            at text, inbox_path text,
+            primary key (place, path)
+        );
+        create index if not exists brought_hash on brought(hash);
     """)
 
 
@@ -281,6 +305,10 @@ def gather(c):
     pics = dict(c.execute('select hash, state from pictures').fetchall())
     whys = dict(c.execute("select hash, why from pictures where state='none'").fetchall())
     cap = dict(c.execute('select name, capacity from drives').fetchall())
+    decided = {(r['place'], r['folder']): dict(r) for r in c.execute('select * from decisions')}
+    not_brought = collections.defaultdict(list)
+    for r in c.execute("select place, path, why from brought where state='not brought in' order by path"):
+        not_brought[(r['place'], top(r['path']))].append((r['path'], r['why']))
     drives = []
     for p in places:
         name = p['name']
@@ -323,11 +351,75 @@ def gather(c):
                 for s in stems:
                     f['same_name_types'].update(nas_names.get(s, {}))
                 f['page'] = 'folder-' + name + '-' + hashlib.sha1(f['name'].encode()).hexdigest()[:10] + '.html'
-            d['folders'] = sorted(folders.values(), key=lambda f: (-f['bytes'], f['name']))
-            d['photos_missing'] = sum(f['files'] for f in d['folders'])
+                f['token'] = token(name, f['name'])
+                f['decision'] = decided.get((name, f['name']))
+                f['failed'] = not_brought.get((name, f['name']), [])
+            d['folders'] = sorted(folders.values(), key=lambda f: (where(f) == 'left behind', -f['bytes'], f['name']))
+            d['photos_missing'] = sum(f['files'] for f in d['folders'] if where(f) in ('not decided', 'not brought in', 'part brought in'))
+            d['pending'] = sum(1 for f in d['folders'] if where(f) in ('asked', 'being brought in'))
             d['photos_different'] = len(set(h for f in d['folders'] for h in f['items']))
         drives.append(d)
     return drives
+
+
+def token(place, folder):
+    # The mark a press carries for a folder. It is not the folder's name, so a press holds no text of anyone's.
+    return hashlib.sha1((place + chr(10) + folder).encode()).hexdigest()[:16]
+
+
+def where(f):
+    # Where a folder stands: not decided, asked, being brought in, in the inbox, part brought in,
+    # not brought in, or left behind.
+    d = f.get('decision')
+    return d['state'] if d else 'not decided'
+
+
+def presses_for(d, f):
+    # The presses a folder offers now. Bring in needs the drive in the dock.
+    w = where(f)
+    if w == 'left behind':
+        return ['undo']
+    if w == 'asked':
+        return ['undo']
+    if w in ('not decided', 'not brought in', 'part brought in'):
+        return (['bring-in'] if d['dock'] else []) + (['leave-behind'] if w != 'part brought in' else [])
+    return []
+
+
+BUTTON = {'bring-in': 'Bring in', 'leave-behind': 'Leave behind', 'undo': 'Undo'}
+
+
+def state_block(d, f, back):
+    # What the page says about a folder, and the presses it offers.
+    w = where(f)
+    dec = f.get('decision') or {}
+    said = dec.get('said') or ''
+    if w == 'not decided':
+        pill, note = '<span class="pill no">Not decided</span>', ''
+    elif w == 'asked':
+        pill, note = '<span class="pill now">Bring in: asked</span>', 'It starts by itself.'
+    elif w == 'being brought in':
+        pill = '<span class="pill now">Being brought in: ' + n(dec.get('done')) + ' of ' + n(dec.get('total')) + '</span>'
+        note = 'This page says more as it goes.'
+    elif w == 'in the inbox':
+        pill = '<span class="pill ok">In the inbox and checked</span><span class="pill now">Not yet in Photos</span>'
+        note = (said + ' ' + day_time(dec.get('at')) + '. It is in the inbox on the NAS under ' + d['name']
+                + '. Move it into Photos on the NAS; when the NAS has been read again it leaves this list.')
+    elif w == 'part brought in':
+        pill, note = '<span class="pill now">Part brought in</span>', said
+    elif w == 'not brought in':
+        pill, note = '<span class="pill now">Not brought in</span>', said
+    else:
+        pill, note = '<span class="pill no">Left behind</span>', 'Left on the drive on purpose, ' + day_time(dec.get('at')) + '.'
+    forms = ''.join(
+        '<form method="post" action="press"><input type="hidden" name="what" value="' + p + '">'
+        '<input type="hidden" name="folder" value="' + f['token'] + '">'
+        '<input type="hidden" name="from" value="' + esc(back) + '"><button>' + BUTTON[p] + '</button></form>'
+        for p in presses_for(d, f))
+    if not d['dock'] and w in ('not decided', 'not brought in', 'part brought in'):
+        note = (note + ' ' if note else '') + 'To bring it in, plug the drive in.'
+    return ('<div class="act"><div>' + pill + '</div>' + forms + '</div>'
+            + ('<div class="mut">' + esc(note) + '</div>' if note else ''))
 
 
 def top(path):
@@ -368,6 +460,10 @@ h1{font-size:20px;font-weight:500;margin:10px 0}
 .grid{display:grid;gap:12px}
 .mono{font-family:Menlo,monospace;font-size:13px}
 .steps span{white-space:nowrap}
+.act{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 2px}
+.act form{margin:0}
+.act button{font:inherit;font-size:14px;background:#fff;border:1px solid #777;border-radius:8px;padding:6px 14px;cursor:pointer}
+.act button:active{background:#ddd}
 """
 
 
@@ -379,13 +475,15 @@ def link(x):
     return urllib.parse.quote(x)
 
 
-def shell(title, tab, body):
+def shell(title, tab, body, again=False):
     tabs = ''.join('<a href="%s"%s>%s</a>' % (h, ' class="on"' if t == tab else '', t)
                    for t, h in (('In the dock', 'index.html'), ('On the shelf', 'shelf.html')))
     return ('<!doctype html>\n<!-- Written by the de-dupe service (view.py). Do not edit: it is written again from the catalogue. -->\n'
             '<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            '<title>' + esc(title) + '</title><style>' + STYLE + '</style></head><body><main>\n'
-            '<div class="mut">De-dupe: are all originals and exports on the NAS? A first draft: it shows, and nothing can be pressed yet.</div>\n'
+            + ('<meta http-equiv="refresh" content="15">' if again else '')
+            + '<title>' + esc(title) + '</title><style>' + STYLE + '</style></head><body><main>\n'
+            '<div class="mut">De-dupe: are all originals and exports on the NAS? Bring in adds to the inbox on the NAS. '
+            'Nothing here can change or remove what is already on the NAS.</div>\n'
             '<div class="tabs">' + tabs + '</div>\n' + body + '\n</main></body></html>\n')
 
 
@@ -396,6 +494,10 @@ def photos_pill(d):
         return '<span class="pill now">Photos: read, not compared yet</span>'
     if d['photos_missing']:
         return '<span class="pill now">Photos: review ' + n(d['photos_missing']) + '</span>'
+    if d.get('pending'):
+        return '<span class="pill now">Photos: being brought in</span>'
+    if d['folders']:
+        return '<span class="pill now">Photos: every folder decided, not yet all on the NAS</span>'
     return '<span class="pill ok">Photos: all on the NAS</span>'
 
 
@@ -454,10 +556,11 @@ def drive_page(d, drives):
     steps = [('Read', 'ok' if read_ok else 'now'),
              ('Compared', 'ok' if compared else ('now' if read_ok else 'no')),
              ('Review', 'now' if compared and d['photos_missing'] else ('ok' if compared else 'no')),
-             ('Bring in', 'no'), ('Photos done', 'no'), ('Label and shelve', 'no')]
+             ('Bring in', 'no' if not compared or d['photos_missing'] else ('now' if d['folders'] else 'ok')),
+             ('Photos done', 'no'), ('Label and shelve', 'no')]
     out.append('<div class="steps" style="margin:10px 0">' + ' → '.join(
         '<span class="pill ' + s + '">' + t + '</span>' for t, s in steps) + '</div>')
-    out.append('<div class="mut">Bring in, Photos done and Label and shelve are not built yet.</div>')
+    out.append('<div class="mut">Photos done and Label and shelve are not built yet.</div>')
     if cmp_:
         out.append('<p>' + n(cmp_['on_nas']) + ' already on the NAS. ' + n(cmp_['not_on_nas']) + ' not on the NAS ('
                    + n(cmp_['different']) + ' different files, ' + size_text(cmp_['different_bytes']) + '). '
@@ -472,7 +575,8 @@ def drive_page(d, drives):
             if more > 0:
                 cells += '<a class="th" href="' + link(f['page']) + '">+' + n(more) + '</a>'
             out.append('<div class="card"><a href="' + link(f['page']) + '" style="font-weight:500">' + esc(f['name']) + '</a>'
-                       '<div class="mut">' + esc(folder_line(f)) + '</div><div class="g6">' + cells + '</div></div>')
+                       '<div class="mut">' + esc(folder_line(f)) + '</div>' + state_block(d, f, 'drive-' + name + '.html')
+                       + '<div class="g6">' + cells + '</div></div>')
         if not d['folders']:
             out.append('<div class="card">Every photo on this drive is on the NAS already.</div>')
         if d['other']:
@@ -498,7 +602,7 @@ def drive_page(d, drives):
     out.append('<div class="card mono">' + esc(' · '.join(x for x in (name, d['capacity'], 'read ' + day(d['read']), 'photos done') if x)) + '</div>')
     out.append('<div class="lab">Can it be wiped?</div><div class="card">No: no kind of content on it is marked done yet. '
                'Marking a kind done is not built.</div>')
-    return shell('De-dupe: ' + name, 'In the dock' if d['dock'] else 'On the shelf', '\n'.join(out))
+    return shell('De-dupe: ' + name, 'In the dock' if d['dock'] else 'On the shelf', '\n'.join(out), again=bool(d.get('pending')))
 
 
 def shown(f):
@@ -513,10 +617,12 @@ def folder_page(d, f):
     out = ['<a href="drive-' + link(d['name']) + '.html">← ' + esc(d['name']) + '</a>',
            '<h1>' + esc(f['name']) + '</h1>',
            '<div class="mut">' + esc(folder_line(f)) + ' The folder holds ' + files(f['on_drive']) + ' on the drive.</div>',
-           '<div style="margin:8px 0"><span class="pill no">Not decided</span></div>',
+           state_block(d, f, f['page']),
+           ''.join('<div class="mut">Not brought in: ' + esc(p) + ' (' + esc(w or '') + ')</div>' for p, w in f['failed']),
            '<div class="g4">' + ''.join(thumb(i, big=True) for i in items) + '</div>',
            '<div class="mut" style="margin-top:12px">' + n(len(items)) + ' shown. Tap a picture to see it larger.</div>']
-    return shell('De-dupe: ' + f['name'], 'In the dock' if d['dock'] else 'On the shelf', '\n'.join(out))
+    return shell('De-dupe: ' + f['name'], 'In the dock' if d['dock'] else 'On the shelf', '\n'.join(out),
+                 again=where(f) in ('asked', 'being brought in'))
 
 
 def list_page(drives, dock):
@@ -545,6 +651,14 @@ def write_pages(c, say=print):
     first = next((d for d in docked if d.get('photos_missing')), docked[0] if docked else None)
     pages['index.html'] = pages['drive-' + first['name'] + '.html'] if first else list_page(drives, True)
     os.makedirs(PAGE, exist_ok=True)
+    # The presses the pages offer now. The view service takes no other (press.py), and the run a
+    # press starts looks a folder up by its mark here (bring.py).
+    offer = [(p, d['name'], f) for d in drives for f in d['folders'] for p in presses_for(d, f)]
+    with c:
+        c.execute('delete from offered')
+        c.executemany('insert or replace into offered values (?,?,?)',
+                      [(f['token'], d['name'], f['name']) for d in drives for f in d['folders']])
+    pages['offered.txt'] = ''.join(p + ' ' + f['token'] + chr(10) for p, _, f in offer)
     for name, text in pages.items():
         tmp = os.path.join(PAGE, name + '.new')
         with open(tmp, 'w', encoding='utf-8') as f:
@@ -553,7 +667,7 @@ def write_pages(c, say=print):
     for old in os.listdir(PAGE):
         if old.endswith('.html') and old not in pages:
             os.remove(os.path.join(PAGE, old))
-    say(n(len(pages)) + ' pages written for ' + n(len(drives)) + ' drives ('
+    say(n(len(pages) - 1) + ' pages written for ' + n(len(drives)) + ' drives ('
         + n(len(docked)) + ' in the dock). They are at /de-dupe/ on the home server.')
 
 

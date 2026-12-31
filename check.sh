@@ -11,7 +11,10 @@
 #   6. drives: opened by one command, read-only, and only a service given
 #      one can see it
 #   7. de-dupe: its command is in place, it has no network, and the earlier
-#      scans are in its catalogue whole; its view is given the pages only
+#      scans are in its catalogue whole; its view is given the pages to read
+#      and one file to write presses in; a press that is not on the page, or
+#      comes from another site, is refused; and only the run a press starts
+#      has the inbox for writing
 # Run: sudo ./check.sh
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -181,17 +184,40 @@ else
     /usr/local/sbin/dedupe check-import >/dev/null 2>&1 && ok "the earlier scans are in the catalogue whole, row for row" || bad "the earlier scans are in the catalogue whole, row for row"
   fi
 fi
-# The view: one small service, given the pages and nothing else.
+# The view: one small service, given the pages to read and one file to write presses in.
 V=photos-de-dupe-view-1
 docker compose -f compose-projects/photos/compose.yml up -d de-dupe-view >/dev/null 2>&1
-m=$(docker inspect -f '{{range .Mounts}}{{.Source}} {{.RW}};{{end}}' $V 2>/dev/null)
-[ "$m" = "/srv/data/photos/de-dupe/page false;" ] && ok "the de-dupe view is given the pages folder only, and cannot write to it" || bad "the de-dupe view is given the pages folder only, and cannot write to it (it has: $m)"
+Q=/srv/data/photos/de-dupe/presses/requests
+m=$(docker inspect -f '{{range .Mounts}}{{.Source}} {{.RW}}{{"\n"}}{{end}}' $V 2>/dev/null | grep . | sort | tr '\n' ';')
+[ "$m" = "$PWD/compose-projects/photos/de-dupe-view/press.py false;/etc/localtime false;/srv/data/photos/de-dupe/page false;$Q true;" ] || [ "$m" = "/etc/localtime false;$PWD/compose-projects/photos/de-dupe-view/press.py false;/srv/data/photos/de-dupe/page false;$Q true;" ] && ok "the de-dupe view is given its pages, its own program and the clock to read, and one file to write presses in" || bad "the de-dupe view is given its pages, its own program and the clock to read, and one file to write presses in (it has: $m)"
+[ -z "$(docker exec $V sh -c 'touch /page/x /app/x /presses/x /x /tmp/x 2>/dev/null; ls /page/x /app/x /presses/x /x /tmp/x 2>/dev/null')" ] && ok "the de-dupe view can write nowhere else" || bad "the de-dupe view can write nowhere else"
 [ -z "$(docker exec $V ls /nas /drives /data 2>/dev/null)" ] && ok "the de-dupe view cannot see the photos, the drives or the catalogue" || bad "the de-dupe view cannot see the photos, the drives or the catalogue"
 if [ ! -e /srv/data/photos/de-dupe/page/index.html ]; then
   echo "SKIP  the de-dupe pages have not been written yet (sudo dedupe view)"
 else
-  curl -fsS -m 5 "http://${WEB_ADDRESS:-none}/de-dupe/" 2>/dev/null | grep -q "De-dupe" && ok "the de-dupe view answers through the web server (/de-dupe/)" || bad "the de-dupe view answers through the web server (/de-dupe/)"
+  U="http://${WEB_ADDRESS:-none}/de-dupe"
+  curl -fsS -m 5 "$U/" 2>/dev/null | grep -q "De-dupe" && ok "the de-dupe view answers through the web server (/de-dupe/)" || bad "the de-dupe view answers through the web server (/de-dupe/)"
+  before=$(stat -c %s $Q 2>/dev/null)
+  r1=$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H "Origin: http://${WEB_ADDRESS:-none}" --data 'what=bring-in&folder=0000000000000000' "$U/press")
+  r2=$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H "Origin: http://${WEB_ADDRESS:-none}" --data 'what=delete&folder=0000000000000000' "$U/press")
+  r3=$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H "Origin: http://another.site.example" --data 'what=bring-in&folder=0000000000000000' "$U/press")
+  r4=$(curl -s -m 5 -o /dev/null -w '%{http_code}' --data 'what=bring-in&folder=0000000000000000' "$U/press")
+  [ "$r1 $r2" = "400 400" ] && ok "a press for something not on the page is refused" || bad "a press for something not on the page is refused (answers: $r1 $r2)"
+  [ "$r3 $r4" = "403 403" ] && ok "a press that does not come from the page itself is refused" || bad "a press that does not come from the page itself is refused (answers: $r3 $r4)"
+  [ -n "$before" ] && [ "$before" = "$(stat -c %s $Q 2>/dev/null)" ] && ok "a refused press writes nothing down" || bad "a refused press writes nothing down"
 fi
+# The inbox for writing: only the run a press starts.
+systemctl is-enabled -q dedupe-press.path 2>/dev/null && systemctl is-active -q dedupe-press.path 2>/dev/null && ok "a press written down starts the run that acts on it" || bad "a press written down starts the run that acts on it"
+w=$(for p in $WORK infrastructure; do docker compose -f compose-projects/$p/compose.yml config --format json 2>/dev/null | python3 -c "
+import json,sys
+for name,s in sorted(json.load(sys.stdin).get('services',{}).items()):
+    for v in s.get('volumes',[]):
+        if str(v.get('source','')).startswith('/mnt/nas') and not v.get('read_only'): print('$p/'+name+':'+v['source'])
+" 2>/dev/null; done | tr '\n' ' ')
+[ "$w" = "photos/de-dupe-bring-in:/mnt/naswrite/photosinbox " ] && ok "one service is given the NAS for writing: de-dupe-bring-in, and only the inbox" || bad "one service is given the NAS for writing: de-dupe-bring-in, and only the inbox (found: $w)"
+r=$(for id in $(docker ps -q); do docker inspect -f '{{.Name}} {{range .Mounts}}{{if .RW}}{{.Source}} {{end}}{{end}}' $id; done 2>/dev/null | awk '/\/mnt\/nas/ && $1 != "/de-dupe-act" {print $1}' | tr '\n' ' ')
+[ -z "$r" ] && ok "nothing left running has the NAS for writing" || bad "nothing left running has the NAS for writing (found: $r)"
+grep -q -E 'os\.(remove|unlink|rmdir|removedirs)|shutil\.|rmtree' compose-projects/photos/de-dupe-bring-in/bring.py && bad "the program that brings in has nothing in it that deletes" || ok "the program that brings in has nothing in it that deletes"
 echo
 [ $fails = 0 ] && echo "ALL PASSED" || echo "$fails FAILED"
 exit $fails

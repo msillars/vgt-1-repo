@@ -19,7 +19,7 @@ Plugged in, read, compared, reviewed, brought in and checked, marked done for ph
 - **The ledger of drives.** The catalogue is the lasting record of each drive, kept off the drive: its name, its size, every file with its fingerprint, and what has been read and done. A drive on the shelf can be looked at without plugging it in.
 - **Done is per kind of content.** A drive is finished for photos, labelled and shelved, and may come back for music, films, work or other things, and for its Time Machine backup. When it comes back it goes from compare to marked done only; it is not read again. It is wiped and reused only when every kind is done.
 - **The label.** Each drive is labelled physically with its ledger name, its size, and what has been read and done.
-- **Five components**, each reusable for other kinds of content: read a drive into the ledger; compare a kind of content with its home on the NAS; review what is missing, as pictures, from anywhere; bring in, with a check; mark that kind done and say what goes on the label. Read and compare are built. Review is a first draft that shows only. The other two are not built.
+- **Five components**, each reusable for other kinds of content: read a drive into the ledger; compare a kind of content with its home on the NAS; review what is missing, as pictures, from anywhere; bring in, with a check; mark that kind done and say what goes on the label. Read, compare and review are built. Bring in is built, by a press on the view (31 Dec 2026). Marking a kind done is not built.
 
 ## Data
 
@@ -38,16 +38,16 @@ Four steps. Each can be stopped and run again, and running it twice gives the sa
 
 1. Read a place. Fingerprint every file and record it. Every file that could not be read is named. A file is not read again when its path and size match an earlier row and it has not been modified since that row was made.
 2. Compare a drive with the NAS. Every file on the drive goes in one of three lists: on the NAS, not on the NAS, could not be read. It refuses to compare when the read of the NAS is not complete.
-3. Write the list of files to bring in. This is a proposal. The Operator runs the copy into the inbox on the NAS. The service is given the inbox read-only and checks each fingerprint after it lands. The Owner moves the files from the inbox into Photos.
+3. Bring in. The Owner presses Bring in on a folder of the view. The run that press starts copies that folder's missing photos, and the sidecar files beside them, from the drive into the inbox on the NAS, then reads each one back from the inbox and checks its fingerprint. It only adds. The Owner moves the files from the inbox into Photos. (On 30 Dec 2026, before presses, the Operator ran the copy by command.)
 4. Bring the catalogue up to date after files are added, moved or removed, without reading unchanged files again.
 
-What it may see: the Photos folder and the drives it is given, all read-only, and its own data folder. It changes no photo. Reading the NAS runs unattended and reports to the status page.
+What it may see: the Photos folder and the drives it is given, all read-only, and its own data folder. It changes no photo. The run a press starts is also given the inbox, for writing: it adds files there and never overwrites or removes one. Reading the NAS runs unattended and reports to the status page.
 
 Exact copies only for now: an edited or re-saved version of a photo counts as a different file.
 
 ## View
 
-A first draft, 30 Dec 2026. It shows only: nothing on it can be pressed yet. It is at /de-dupe/ on the home server, from Matthew's own devices, and has a line on the front page.
+A first draft, 30 Dec 2026. Each folder on it can be pressed since 31 Dec 2026. It is at /de-dupe/ on the home server, from Matthew's own devices, and has a line on the front page.
 
 It follows the drive in hand and what to do next, not the service's functions. Two ways in, In the dock and On the shelf, and three kinds of page:
 
@@ -59,15 +59,31 @@ How a file gets its kind: by its type (Matthew, 30 Dec 2026). Camera originals a
 
 How it is made. The de-dupe service makes a small picture (640 pixels on its longest side) of each different photo not on the NAS, while the drive is in the dock, and keeps it by fingerprint, so a file on two drives is made once. A camera original carries a picture of itself, which is used; a TIF or JPG is shrunk. A file no picture can be made from is named. The service then writes the pages as plain files in its data folder. A second small service, de-dupe-view, is given that one folder, read-only, and serves it through the web server. It cannot see the photos, the drives, the NAS or the catalogue. The pages are written again by each compare and by sudo dedupe view.
 
-Chosen for later, not built (Matthew, 30 Dec 2026): a press (Bring in, Leave behind, naming a drive) is taken by de-dupe-view, which writes it down in a file; the de-dupe service acts on the file at its next run. Bring in adds to the list to bring in; the copy stays the Operator's to run.
+### Presses
+
+Each folder that is not on the NAS has up to three buttons (31 Dec 2026).
+
+- **Bring in.** Copies the folder's missing photos and their sidecars into the inbox, under the drive's name and the folder's own path, and checks each one. Offered only while the drive is in the dock. Refused if the folder will not fit on the NAS with 2 GB to spare.
+- **Leave behind.** Records that the folder is left on the drive on purpose.
+- **Undo.** Takes back a Leave behind, or a Bring in that has not started. It cannot take files out of the inbox: nothing on the server removes anything from the NAS.
+
+The page says where each folder stands: not decided; asked; being brought in, so many of so many; in the inbox and checked, not yet in Photos; part brought in or not brought in, with why and each file named; or left behind.
+
+What a Bring in takes (Matthew, 31 Dec 2026): photos and the sidecar files beside them. Not the app files and text in the same folder.
+
+How a press is taken, chosen by Matthew on 30 Dec 2026 and built on 31 Dec 2026. A press is a choice from a list, not text that gets run: one of three words, and the mark of a folder the de-dupe service itself put on the page. The view service, de-dupe-view, writes it down as one line in one file, which is all it can write. It takes a press only from the page itself, not from another site open in the browser, and only one the pages offer at that moment. A press written down starts one run of the de-dupe service that is given the inbox for writing (de-dupe-bring-in). That run has no network, adds to the inbox only, and goes when its work is done. The page has no login: anything on Matthew's own devices can press.
+
+Not covered, known: after files are moved from the inbox into Photos, the NAS has to be read again (sudo dedupe read nas) and the drive compared again before the folder leaves the page. If the same folder is brought in from a second drive after the move and before that read, it is copied a second time.
 
 Guesses in the draft, not yet tested with Matthew: the decision is per folder, not per picture; five pictures for a folder with the rest behind a count; a folder is the first two levels of the path, as the compare lists it; the NAS having files of the same name is matched by name only.
 
 ## Where it lives
 
-The photos Compose project. The service is de-dupe.
+The photos Compose project.
 
-It needs, from infrastructure: the Photos folder as an entry in the NAS connector, read-only; the dock drives opened read-only from the files, not by hand; an inbox folder on the NAS that the server can write to and nothing else (Matthew chose this on 29 Dec 2026, for now). The inbox changes the rule of 28 Dec 2026 that the server never writes to the NAS: no service writes to it, and the Operator can write to the inbox only.
+The services are de-dupe, de-dupe-view, and de-dupe-bring-in, which is de-dupe given the inbox for writing and started only by a press.
+
+It needs, from infrastructure: the Photos folder as an entry in the NAS connector, read-only; the dock drives opened read-only from the files, not by hand; an inbox folder on the NAS that the server can write to and nothing else (Matthew chose this on 29 Dec 2026, for now). The inbox changed the rule of 28 Dec 2026 that the server never writes to the NAS. Since 31 Dec 2026 one service can add to the inbox, only in the run a press starts (Matthew's choice of that date); the Operator can still write to it by command.
 
 ## Proven when
 
@@ -84,9 +100,33 @@ Agreed 29 Dec 2026, before it was built.
 9. The acceptance test still passes.
 10. Matthew looks over the result at the end.
 
+### Proven when, for presses
+
+Agreed 31 Dec 2026, before they were built. In the test environment, with made-up files.
+
+1. A press is written down. One for something not on the page, or sent from another site, is refused.
+2. Bring in puts exactly that folder's missing files in the inbox, and every fingerprint matches.
+3. Pressed twice, or stopped and run again, gives the same result. A file already in the inbox from another drive is skipped and said. One with different content is left and named.
+4. Nothing on the NAS outside the inbox changed, the drive is unchanged, and nothing is deleted.
+5. Leave behind is recorded and shown, and Undo puts it back.
+6. The acceptance test passes, with new lines: the view writes its presses and nothing else, and only the run a press starts can write to the inbox.
+7. A folder that will not fit is refused, and a drive not plugged in offers no Bring in.
+
+| Of the seven | Result in the test environment, 31 Dec 2026 |
+|---|---|
+| 1 | Met. A press from the page was written down as one line. Five were refused and wrote nothing: a folder not on the page, a word that is not a press, text in place of the word, one from another site, and one that did not say where it came from |
+| 2 | Met. Bring in on a folder of 12 files put 10 in the inbox: its 9 missing originals and 1 sidecar. Left out: the one already on the NAS, and a text file. Each was read again with another tool and is the same as the file on the drive, with its date kept. The press alone started it |
+| 3 | Met. Stopped after 1 of 3 and run again: 1 there already and matching, 2 copied. Set back and run again in full: none copied, and the inbox the same file for file. The same 8 files from a second drive: none copied, and the page says so. A different file of the same name: left as it was and named, and the folder shown as part brought in |
+| 4 | Met. The made-up Photos folder and both drives were the same before and after, in content and date. No file ever left the inbox, and no part file was left in it |
+| 5 | Met. Leave behind was recorded and shown, with Undo beside it. Undo put the folder back to not decided |
+| 6 | Met. All passed, 63 lines in the test environment, where the lines that need the NAS are skipped as before. Eight lines are new |
+| 7 | Met. With too little room: refused, nothing copied, and the page says why. With the drive not plugged in: the page offers Leave behind only, a Bring in sent all the same is refused by the view, and one put in the file by hand is refused by the run |
+
+Not proven there, because the NAS and the drives were made up: the copy over the link to the real inbox, the time a real folder takes, and the time the pages take to be written again from the real catalogue. A browser was stood in for by a tool that sends what a browser sends. The log is on the Mac: ~/vgt-1-build/test/presses-2.log.
+
 ## Where it stands
 
-Built in pieces, each proven and live before the next. Live on 30 Dec 2026: everything up to the view. The service works from the command line. The view is a first draft that shows only. Not yet there: anything pressed on the view, bringing files in, leaving files behind on purpose, and a record that a drive is finished.
+Built in pieces, each proven and live before the next. Live on 30 Dec 2026: everything up to the view, and the view itself. Presses on the view (Bring in, Leave behind, Undo) were built and proven in the test environment on 31 Dec 2026. Not yet there: a record that a drive is finished, and naming, reading and comparing a new drive from the page.
 
 | Piece | Where it stands |
 |---|---|
@@ -95,8 +135,8 @@ Built in pieces, each proven and live before the next. Live on 30 Dec 2026: ever
 | Reading the NAS and a drive. A read carries on by itself and can be stopped and carried on | Live, 30 Dec 2026 |
 | Comparing a drive with the NAS: what is on the NAS already and what is not, by fingerprint | Live, 30 Dec 2026 |
 | The check of 500: fingerprints reused from the earlier scans, read again and matched | Live, 30 Dec 2026 |
-| The view: small pictures, the pages, and the service that serves them | A first draft, proven in the test environment 30 Dec 2026. Not yet applied to the server |
-| Bringing files in through the inbox | Not built |
+| The view: small pictures, the pages, and the service that serves them | Live, 30 Dec 2026. A first draft. The acceptance test passed on the server that evening |
+| Presses on the view: Bring in through the inbox with its check, Leave behind, Undo | Proven in the test environment, 31 Dec 2026. Proven on the server once Matthew has applied it and pressed Bring in on a real folder |
 | Keeping the NAS list current each night, and reporting to the status page | Not built |
 
 ### What was proven on the server, 30 Dec 2026
@@ -108,13 +148,14 @@ Built in pieces, each proven and live before the next. Live on 30 Dec 2026: ever
 | 3. The 1 TB drive is read, and its three lists add up | Met. 61,058 files, 557 GB: 58,300 on the NAS already (509 GB), 2,648 not (48 GB), 110 empty. Of the 2,648, 1,956 are different files, 32 GB; the rest are further copies on the drive |
 | 5. Twice gives the same answer, nothing on the NAS or the drive changed | Shown in the test environment for reading, comparing and the check. Not yet set down for the server |
 | 8 and 9. The Compose projects are kept apart; the acceptance test passes | Met, at each piece |
-| 4, 6, 7 and 10 | Not yet: his 20 picks, bringing in, the second drive compared, his look at the end. The 500 GB drive was being read on 30 Dec |
+| 7. The second drive is done with no change to the setup beyond naming it | Met for reading and comparing. The 500 GB drive was read and compared on 30 Dec 2026; three more drives were named and their reads started on 31 Dec 2026, each with no change but its name |
+| 4, 6 and 10 | Not yet: his 20 picks, the missing files in Photos with a second compare showing none missing, his look at the end. Four folders were copied to the inbox by command on 30 Dec 2026 |
 
 What the 1 TB drive holds that the NAS does not, biggest first: Photos/MatthewAusExports (162 TIFs, 12.4 GB); WhyYoureNotDead (296 files, 8 GB, on the drive three times); Photos/LondonGlasgowParis2013:14 (500 CR2s, 6.3 GB: the NAS has JPG exports of these and one original); Photos/LDN-GLA-July-2012 (360 files, 2.2 GB). About 250 of the files are app files and text, not photos. The Time Machine backup on it shows as empty from the server and takes up almost nothing.
 
 The catalogue is a running list of what is in the Photos folder on the NAS, kept so that a compare is quick. A drive's list is kept so it need not be read twice. (Matthew, 30 Dec 2026)
 
-How it is used: sudo dedupe status, sudo dedupe import, sudo dedupe read nas, sudo dedupe read and the name of a drive, sudo dedupe progress, sudo dedupe stop, sudo dedupe compare and the name of a drive, sudo dedupe recheck, sudo dedupe view. The service is not left running: each command starts it, it does its work, and it goes. It has no network. Its image is Python with Pillow (which makes the small pictures), built on the server from the Dockerfile beside its settings. The one service left running is de-dupe-view, which serves the pages.
+How it is used: sudo dedupe status, sudo dedupe import, sudo dedupe read nas, sudo dedupe read and the name of a drive, sudo dedupe progress, sudo dedupe stop, sudo dedupe compare and the name of a drive, sudo dedupe recheck, sudo dedupe view, sudo dedupe act. The service is not left running: each command starts it, it does its work, and it goes. It has no network. sudo dedupe act is what a press starts by itself; run by hand it carries on a Bring in that was stopped. Its image is Python with Pillow (which makes the small pictures), built on the server from the Dockerfile beside its settings. The one service left running is de-dupe-view, which serves the pages and writes each press down.
 
 What a read does. It lists every file in the place, then for each one: if it is unchanged since this service last read it, it is kept; if its path and size match an earlier scan and it was last modified at least a day before that scan, the earlier fingerprint is reused; otherwise the file is read and fingerprinted. A file it cannot read is named. It stops if 25 files in a row cannot be read, because the drive or the NAS has gone. A file that was on the list and is no longer there is marked as gone, not removed.
 

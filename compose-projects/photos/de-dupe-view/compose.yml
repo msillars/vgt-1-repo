@@ -1,15 +1,23 @@
-# The de-dupe view: serves the pages the de-dupe service writes. docs/de-dupe.md, View.
-# It is given one folder, the pages and their small pictures, read-only. It cannot see
-# the photos, the drives, the NAS or the catalogue, and it writes nothing.
+# The de-dupe view: serves the pages the de-dupe service writes, and takes a press
+# (press.py). docs/de-dupe.md, View.
+# It is given the pages and their small pictures, read-only, and one file it can write:
+# each press, one line. It cannot see the photos, the drives, the NAS or the catalogue,
+# and it runs nothing. The run a press starts is de-dupe-bring-in.
 # Published on this machine only; the web server (host/Caddyfile) is the way in, at /de-dupe/.
 services:
   de-dupe-view:
-    image: busybox:stable
-    command: httpd -f -p 8080 -h /page
+    image: python:3.12-slim
+    command: [python3, /app/press.py]
     user: "65534:65534"
     read_only: true
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
     volumes:
       - /srv/data/photos/de-dupe/page:/page:ro
+      - /srv/data/photos/de-dupe/presses/requests:/presses/requests
+      - ./press.py:/app/press.py:ro
+      - /etc/localtime:/etc/localtime:ro
     ports:
       - "127.0.0.1:8201:8080"
     restart: unless-stopped
