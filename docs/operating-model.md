@@ -1,6 +1,6 @@
 # The operating model
 
-How this server is worked on and run. The position at 29 December 2026. The reasons and the history are in the decision register, not here.
+How this server is worked on and run. The position at 31 December 2026. The reasons and the history are in the decision register, not here.
 
 [Front page](README.md) · [Operating model](operating-model.md) · [What lives where](what-lives-where.md) · [Data](data.md) · [Glossary](glossary.md) · [Use case template](use-case-template.md)
 
@@ -35,6 +35,19 @@ A role is what must be done, not who does it.
 
 ## 3. How work is done
 
+### How an action is taken
+
+There are four ways. Who is acting, and where, decides what the action may do (31 Dec 2026).
+
+| Way | Who | Where | What it may do |
+|---|---|---|---|
+| Building | The Builder | The files, the test environment | Nothing on the server |
+| Setting up | The Operator | The command line | Change what the server is: apply, the acceptance test |
+| Using | The Owner, or a User | A view, or a command where no view has it yet | What the use case is for, through its functions |
+| Unattended | The server alone | A job on a timer | Never change what cannot be remade |
+
+A job that a press on a view starts counts as using, not unattended: the Owner started it, and it does that one thing and stops.
+
 ### Changing the setup
 
 1. The Lead agrees the plan and what counts as proven.
@@ -63,7 +76,7 @@ A role is what must be done, not who does it.
 ### Running unattended
 
 1. A job has one home and its own identity. It touches only what the data rules give it.
-2. A job never changes what cannot be remade. Anything that would move or delete it comes to the Owner as a proposal.
+2. An unattended job never changes what cannot be remade. Anything that would move or delete it comes to the Owner as a proposal.
 3. A result says what it ran on, and running it twice gives the same answer.
 4. Silence is not success. A job reports that it ran. A job that failed or has gone quiet is shown on the status page, and the NAS emails the Owner if the server itself goes quiet. *The status page is live (29 Dec 2026). Not yet set: the NAS's task and its email.*
 
@@ -80,7 +93,7 @@ A role is what must be done, not who does it.
 - **Infrastructure is out of reach.** No Compose project can reach the infrastructure Compose project, and it cannot reach into them. A job reports by writing a file in its own data folder, and the server passes it on.
 - **Sandbox only ever gets made-up data.**
 - **One way in.** The Owner's own devices reach it privately. Everything he looks at is reached through the web server. Nothing is public unless the Owner opens one service on purpose.
-- **The server reads the NAS and does not change it.** Each NAS folder it reaches is named in the files and is read-only. The one exception is the inbox: the Operator can write to it, and no service can (29 Dec 2026, changing the rule of 28 Dec 2026 that the server never writes to the NAS).
+- **Nothing unattended changes the NAS.** Each NAS folder the server reaches is named in the files and is read-only. The one exception is the inbox. The Owner, using a view, can add files to it; so can the Operator, by command. Nothing on the server can change or remove anything in Photos. One service is given the inbox for writing, only in the run a press starts, and it only adds: it never overwrites or removes a file (31 Dec 2026, changing the rule of 29 Dec 2026 that no service can write to the inbox).
 - **How data is handled** is on the page [Data](data.md). Each place and its one job is on the page [What lives where](what-lives-where.md).
 
 ## 5. How this model is kept

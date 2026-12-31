@@ -1,6 +1,6 @@
 # Glossary
 
-The terms used for the server. One word for one thing. The position at 29 December 2026.
+The terms used for the server. One word for one thing. The position at 31 December 2026.
 
 [Front page](README.md) · [Operating model](operating-model.md) · [What lives where](what-lives-where.md) · [Data](data.md) · [Glossary](glossary.md) · [Use case template](use-case-template.md)
 
@@ -17,8 +17,9 @@ The terms used for the server. One word for one thing. The position at 29 Decemb
 | **Report** | The file a job writes each time it runs, to say that it ran or that it failed | Heartbeat | |
 | **Web server** | The one way in to everything Matthew looks at. It passes each request to the right view | Reverse proxy | Gateway, which is for functions |
 | **View** | What Matthew looks at: a page a service shows | | |
-| **NAS connector** | The list of NAS folders the server reaches, each read-only, and the one line that gives a folder to a service. The inbox is the one entry the Operator can write to | Read-only network mount | |
-| **Inbox** | The one NAS folder the Operator can write to from the server. Files wait there until Matthew moves them into Photos on the NAS | Staging folder; landing zone | |
+| **NAS connector** | The list of NAS folders the server reaches, each read-only, and the one line that gives a folder to a service. The inbox is the one entry that can be written to | Read-only network mount | |
+| **Inbox** | The one NAS folder that can be added to from the server: by a press on a view, or by the Operator. Files wait there until Matthew moves them into Photos on the NAS | Staging folder; landing zone | |
+| **Press** | A button on a view. It is a choice from a list, written down as one line; a separate run acts on it | Request; a request queue between the page and the part that has the access | Command, which is typed by the Operator |
 | **Catalogue** | The de-dupe use case's database: every file seen, its fingerprint, and the place it was seen | File catalogue; checksum manifest | |
 | **Status page** | The one page that shows the state of every check | Status page | |
 | **Operating model** | How the server is worked on and run | Operating model | Manual; playbook, which is the server's settings file |
@@ -27,6 +28,17 @@ The terms used for the server. One word for one thing. The position at 29 Decemb
 | **Acceptance test** | Proves the server does what was agreed: `sudo ./check.sh` | Acceptance test | The check |
 | **Test environment** | A temporary machine on the Mac where a change is proven before it reaches the server | Test environment | Throwaway copy |
 | **Gateway** | The one controlled way in to a Compose project's functions, for an AI or anything else outside it. Not built | Gateway; API | Door |
+
+## How an action is taken
+
+Defined in the [operating model](operating-model.md#how-an-action-is-taken).
+
+| Way | Standard name |
+|---|---|
+| Building | Development |
+| Setting up | Administration; operations |
+| Using | Interactive use |
+| Unattended | Batch job; scheduled job |
 
 ## The roles
 
