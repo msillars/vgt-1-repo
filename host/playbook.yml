@@ -44,6 +44,8 @@
         name: oldbackup-2tb
       - id: 0714-B6BD
         name: duplicates-2tb
+      - id: 91ccc14d-10d2-3312-b407-42a7f6b665da
+        name: timemachine-1tb
     nas_pull_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM6+uIaxEsnl2bjzHLv9QBz5U8b1wJUtHyJNV2FGZAK8 nas-pull@Photos"
 
   handlers:
