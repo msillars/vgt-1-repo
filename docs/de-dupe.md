@@ -160,8 +160,14 @@ Agreed 31 Dec 2026, before it was built. In the test environment, with made-up f
 | 3 | Met. A JPG and a TIF with a raw of their name went to part 3, the TIF listed before the JPG and marked Edit. A JPG and a HEIC without one went to part 2. A PNG, a piece of a disk image and a DNG inside a Lightroom folder went to part 4. A DNG outside one is a master. Two masters three levels down are two groups, by their real folders. A master whose name the NAS has is listed after the rest with the NAS file's place, size and date |
 | 4 | Met. Bring in on the masters of one folder put its 8 masters and the 1 sidecar beside a master in the inbox, and nothing else from the folder. All masters took the masters left, copied none twice, and did not take a folder left behind; after Undo it was offered again and took the one left. Bring in on what needs an eye took those 3 files only. Every file in the inbox was read again with another tool and matches, date kept; nothing left the inbox; the made-up Photos folder and both drives were unchanged. A press for something not on the page, from another site, or Leave behind on All masters was refused and not written down. With the drive unplugged, no Bring in is offered |
 | 5 | Met. All passed, 63 lines in the test environment, where the lines that need the NAS are skipped as before. No line is new: the view service, the settings and what each service is given did not change |
-| 6 | Matthew's, on the server |
-The log is on the Mac: ~/vgt-1-build/test/masters-2.log, with vm-masters.sh, mac-masters.sh and mk-masters.py.
+| 6 | Met, on the server, 31 Dec 2026. Matthew looked at the drives in the dock: masters list looks good |
+The log is on the Mac: ~/vgt-1-build/test/masters-2.log and masters-3.log, with vm-masters.sh, mac-masters.sh and mk-masters.py.
+
+On the server, 31 Dec 2026. Before it was applied the new page was built in memory from the real catalogue, read-only: all four compared drives added up to their compare totals. Matthew merged it and wrote the pages. Two faults were found there, not in the test environment. The All masters card had no pictures (Matthew: why do these not have previews, they are the ones I want to look at the most); it was given pictures and a page of every master, the same as every other card. And one line of the acceptance test failed while the view was answering: it stopped reading a page at the first match, which cuts a large page off; the three lines that fetch a page now read the whole page. After both, the acceptance test passed every line (Matthew, 1 Jan 2027) and the server and GitHub match.
+
+Not pressed yet: no Bring in has been pressed on the new page. To look at first: on photos-150gb 85 of the 90 masters, and on duplicates-2tb all 35, have a raw of the same name on the NAS, a different file each time.
+
+To clarify and agree first in the next conversation (Matthew, 1 Jan 2027): what a Bring in takes, now that it is by group. And the workflow as a whole, his words of 31 Dec 2026: take missing masters and other things from the drives, safely and in line with the operating model; one write to an inbox to check is where this ends, for now; ideally nothing in the inbox is a duplicate, by fingerprint; the base solid. Known against that: the service does not look in the inbox, it trusts its own record of what it put there, so the four folders copied by command on 30 Dec 2026 are not known to it.
 
 
 ## Where it stands
@@ -177,7 +183,7 @@ Built in pieces, each proven and live before the next. Live on 30 Dec 2026: ever
 | The check of 500: fingerprints reused from the earlier scans, read again and matched | Live, 30 Dec 2026 |
 | The view: small pictures, the pages, and the service that serves them | Live, 30 Dec 2026. A first draft. The acceptance test passed on the server that evening |
 | Presses on the view: Bring in through the inbox with its check, Leave behind, Undo | Live, 31 Dec 2026. Matthew: works for now, not perfect (below) |
-| The drive page in four parts, masters first | Proven in the test environment, 31 Dec 2026. Live once Matthew has applied it and looked at the real drives |
+| The drive page in four parts, masters first | Live, 31 Dec 2026. Matthew: masters list looks good; there is layout work to do later but this part is working |
 | Keeping the NAS list current each night, and reporting to the status page | Not built |
 
 ### What was proven on the server, 30 Dec 2026
